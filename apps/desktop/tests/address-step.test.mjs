@@ -66,8 +66,16 @@ async function withBrowser(run) {
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await playwright.chromium.launch();
-  try { await run(browser, url); } finally { await browser.close(); await new Promise(r => server.close(r)); }
+  let browser;
+  try {
+    browser = await playwright.chromium.launch();
+    await run(browser, url);
+  } finally {
+    try { await browser?.close(); } finally {
+      server.closeAllConnections();
+      await new Promise(r => server.close(r));
+    }
+  }
 }
 const calls = (page, name) => page.evaluate((name) => window.__calls.filter(([cmd]) => cmd === name).map(([, args]) => args), name);
 

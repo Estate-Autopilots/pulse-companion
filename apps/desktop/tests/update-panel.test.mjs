@@ -23,8 +23,9 @@ test('real quick panel keeps update actions visible and checks automatically', a
     } catch { res.writeHead(404).end(); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const browser = await playwright.chromium.launch();
+  let browser;
   try {
+    browser = await playwright.chromium.launch();
     for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({ viewport: { width: 360, height: 460 }, colorScheme: theme, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => {
@@ -112,5 +113,10 @@ test('real quick panel keeps update actions visible and checks automatically', a
       }
       await ctx.close();
     }
-  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+  } finally {
+    try { await browser?.close(); } finally {
+      server.closeAllConnections();
+      await new Promise(r => server.close(r));
+    }
+  }
 });
