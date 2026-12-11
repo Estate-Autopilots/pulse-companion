@@ -105,16 +105,16 @@ async function notifications() {
   if (!state.session?.signedIn) { s.append(el('p', 'note', 'Sign in to choose which pings you get.')); return s; }
   let settings;
   try { settings = (await request('companion/notification-settings')).settings; } catch (e) { s.append(el('p', 'note', failure(e).message)); return s; }
-  const save = async () => { settings = (await request('companion/notification-settings', settings)).settings; };
-  const zone = el('input', 'field'); zone.value = settings.timezone; zone.setAttribute('aria-label', 'Quiet hours time zone'); zone.addEventListener('change', async () => { settings.timezone = zone.value.trim(); try { await save(); } catch (e) { toast(failure(e).message); } });
-  const time = (key, label) => { const i = el('input', 'field'); i.type = 'time'; i.value = settings[key]; i.setAttribute('aria-label', label); i.addEventListener('change', async () => { settings[key] = i.value; try { await save(); } catch (e) { toast(failure(e).message); } }); return i; };
+  const save = (patch) => request('companion/notification-settings', patch);
+  const zone = el('input', 'field'); zone.value = settings.timezone; zone.setAttribute('aria-label', 'Quiet hours time zone'); zone.addEventListener('change', async () => { try { await save({ timezone: zone.value.trim() }); } catch (e) { toast(failure(e).message); } });
+  const time = (key, label) => { const i = el('input', 'field'); i.type = 'time'; i.value = settings[key]; i.setAttribute('aria-label', label); i.addEventListener('change', async () => { try { await save({ [key]: i.value }); } catch (e) { toast(failure(e).message); } }); return i; };
   const hours = el('div', 'stepper'); hours.append(time('start', 'Quiet from'), el('span', 'status', 'to'), time('end', 'Quiet until'));
   s.append(group('Focus',
-    row('Do not disturb', 'Pause every ping. Unread counts still update.', toggle(settings.dnd, async (v) => { settings.dnd = v; await save(); })),
-    row('Quiet hours', 'No pings overnight or outside work. Off unless you turn it on.', toggle(settings.quiet, async (v) => { settings.quiet = v; await save(); })),
+    row('Do not disturb', 'Pause every ping. Unread counts still update.', toggle(settings.dnd, (dnd) => save({ dnd }))),
+    row('Quiet hours', 'No pings overnight or outside work. Off unless you turn it on.', toggle(settings.quiet, (quiet) => save({ quiet }))),
     row('Quiet between', null, hours), row('Time zone', 'For example Asia/Kolkata.', zone),
   ));
-  s.append(group('Ping me about', ...Object.entries(PING_TYPES).map(([key, [label, hint]]) => row(label, hint, toggle(settings.types?.[key] !== false, async (v) => { settings.types = { ...(settings.types ?? {}), [key]: v }; await save(); })))));
+  s.append(group('Ping me about', ...Object.entries(PING_TYPES).map(([key, [label, hint]]) => row(label, hint, toggle(settings.types?.[key] !== false, (v) => save({ types: { [key]: v } }))))));
   const minutes = el('output', '', `${state.prefs.breakMinutes} min`);
   const step = (d) => { setPref('breakMinutes', state.prefs.breakMinutes + d); minutes.textContent = `${state.prefs.breakMinutes} min`; };
   const stepper = el('div', 'stepper'); stepper.append(button('−', () => step(-5)), minutes, button('+', () => step(5)));

@@ -61,3 +61,37 @@ test('optional activity metadata stays off: the shell starts the tracker paused'
   const rust = await read('../src-tauri/src/lib.rs');
   assert.match(rust, /if tracker\.status\(&core\)\.paused \{ core\.set_pause\("until-resumed"\)/);
 });
+
+test('desktop quiet hours and ping controls only send their own changes after a web mute', async () => {
+  const source = (await read('../src/settings.js')).match(/async function notifications\(\) \{[\s\S]*?(?=  const minutes =)/)?.[0];
+  assert.ok(source);
+  const inputs = new Map(), controls = new Map(), requests = [];
+  const noop = () => {};
+  let settings = { start: '22:00', types: { task: true, update: true }, mute: { chats: false } };
+  const request = async (path, patch) => {
+    assert.equal(path, 'companion/notification-settings');
+    if (patch) {
+      requests.push(structuredClone(patch));
+      settings = { ...settings, ...patch, types: { ...settings.types, ...patch.types } };
+    }
+    return { settings: structuredClone(settings) };
+  };
+  const el = () => ({
+    append: noop,
+    setAttribute(_name, label) { inputs.set(label, this); },
+    addEventListener(_event, callback) { this.change = callback; },
+  });
+  const row = (label, _hint, control) => controls.set(label, control);
+  const render = new Function('page', 'invoke', 'button', 'group', 'row', 'mac', 'status', 'state', 'request', 'el', 'toggle', 'PING_TYPES', 'toast', 'failure',
+    `${source}\n}\nreturn notifications();`);
+  await render(el, async () => ({}), noop, noop, row, () => true, noop, { session: { signedIn: true } }, request, el,
+    (_checked, callback) => callback, { task: ['Tasks'], update: ['Updates'] }, assert.fail, (error) => error);
+  settings.mute.chats = true;
+  settings.types.update = false;
+  const start = inputs.get('Quiet from');
+  start.value = '23:00';
+  await start.change();
+  await controls.get('Tasks')(false);
+  assert.deepEqual(requests, [{ start: '23:00' }, { types: { task: false } }]);
+  assert.deepEqual(settings, { start: '23:00', types: { task: false, update: false }, mute: { chats: true } });
+});
