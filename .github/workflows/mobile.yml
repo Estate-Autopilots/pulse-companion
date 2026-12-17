@@ -3,6 +3,9 @@ name: Pulse phone app
 # GitHub's runners only. Android is signed with the durable Pulse key so it installs over the Expo 0.3.5/1.0.0 app.
 # A main build publishes a public release (APK, SHA-256 sums, iPhone Simulator app). It never moves an update
 # channel: the test channel's Android entry changes only through the explicit `promote` input after the go-ahead.
+# The `testflight` input (main only) builds nothing else: it signs a Release iPhone archive with the App Store Connect
+# API key (secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64; variable APPLE_TEAM_ID) through Xcode's cloud-managed
+# signing and uploads it to App Store Connect, where TestFlight picks it up. Testers and the App Store need the owner.
 on:
   push:
     # The isolated validation branch builds, signs and runs the full acceptance, but only main publishes.
@@ -30,11 +33,15 @@ on:
         description: QA-E2E phases (e.g. wifi); gpsphoto with validation_only runs focused Android checks
         type: string
         default: ''
+      testflight:
+        description: iPhone only (main) — sign with the Apple team's key and upload to App Store Connect for TestFlight
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: ${{ inputs.promote && 'phone-promote' || format('phone-{0}-{1}', github.ref, inputs.origin) }}
+  group: ${{ inputs.promote && 'phone-promote' || inputs.testflight && 'phone-testflight' || format('phone-{0}-{1}', github.ref, inputs.origin) }}
   cancel-in-progress: false
 env:
   PULSE_ORIGIN: ${{ inputs.origin || '' }}
@@ -58,6 +65,7 @@ jobs:
         run: test -n "$ANDROID_SIGNING_STORE_BASE64" && test -n "$ANDROID_SIGNING_PASSWORD"
 
   android:
+    if: ${{ !inputs.testflight }}
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -260,7 +268,7 @@ jobs:
           retention-days: 30
 
   ios:
-    if: ${{ !inputs.origin && !(inputs.validation_only && inputs.qa_phases == 'gpsphoto') }}
+    if: ${{ !inputs.origin && !inputs.testflight && !(inputs.validation_only && inputs.qa_phases == 'gpsphoto') }}
     needs: prepare
     runs-on: macos-latest
     timeout-minutes: 60
@@ -317,6 +325,88 @@ jobs:
           path: ios-screens/
           if-no-files-found: ignore
           retention-days: 30
+
+  ios-testflight:
+    # A Release archive signed by the NayaGrowth Apple team (cloud-managed certificates via the App Store Connect key),
+    # uploaded for TestFlight. Build number = this workflow's run number, so every upload is new.
+    if: ${{ inputs.testflight }}
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BUILD: ${{ github.run_number }}
+    steps:
+      - name: Uploads go from main only
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::TestFlight uploads run only on main. Nothing was built or uploaded."
+          exit 1
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/mobile sync ios
+      - name: Check the plists
+        run: |
+          plist=apps/mobile/ios/App/App/Info.plist
+          plutil -lint "$plist" apps/mobile/ios/App/App/PrivacyInfo.xcprivacy
+          /usr/libexec/PlistBuddy -c 'Print ITSAppUsesNonExemptEncryption' "$plist" | grep -qx false
+          /usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$plist" | grep -qx 'Vitals OS'
+      - name: Archive, sign with the Apple team and upload
+        working-directory: apps/mobile/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8_BASE64" ] || [ -z "$TEAM_ID" ]; then
+            echo "::error::TestFlight needs ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 and APPLE_TEAM_ID on this repo. Nothing was uploaded."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/asc-key.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/VitalsOS.xcarchive" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic "${auth[@]}" -quiet archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/VitalsOS.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
+          echo "Uploaded Vitals OS $VERSION ($BUILD) to App Store Connect. It shows in TestFlight once Apple has processed it."
+      - name: Check the archive
+        run: |
+          app="$RUNNER_TEMP/VitalsOS.xcarchive/Products/Applications/App.app"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist" | grep -qx com.pulse.work.mobile
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist" | grep -qx "$VERSION"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist" | grep -qx "$BUILD"
+          codesign -dvv "$app" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority)=' | head -4
+          mkdir -p ios-testflight
+          ditto -c -k --keepParent "$RUNNER_TEMP/VitalsOS.xcarchive" "ios-testflight/VitalsOS-$VERSION-$BUILD.xcarchive.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone-ios-testflight-${{ github.run_number }}
+          path: ios-testflight/
+          if-no-files-found: error
+          retention-days: 14
 
   publish:
     needs: [prepare, android, android-acceptance, android-gps-photo, ios]
