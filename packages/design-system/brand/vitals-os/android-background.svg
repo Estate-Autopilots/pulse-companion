@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Vitals OS, Android adaptive icon: background layer (Jod)</title>
+  <!-- Canvas 108 x 108 dp, flat Neel to every edge. Pair with android-foreground.svg. -->
+  <rect id="ground" x="0" y="0" width="108" height="108" fill="#231F6E"/>
+</svg>

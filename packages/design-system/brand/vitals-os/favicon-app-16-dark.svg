@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Dark tab bars: the same pixel drawing with Neel and Chalk swapped (as app-tile-reversed / parent-reversed). At 16-48 px the half-unit thinning of reversed files is below one pixel, so the pixels are unchanged. Test in a real browser (book test 5). -->
+  <title>Vitals OS favicon for dark tab bars, 16 px (Jod)</title>
+  <!-- app-small.svg drawn in pixels for a 16 x 16 px icon: 1 px = 6 units of the 96 box. Export at 1:1 only; never scale this file to another size. -->
+  <!-- Whole-pixel edges: line y 4-6 (2 px), running off both sides. V outer x 1-10, arm 2 px on the horizontal, sharp apex at (5.5, 14). Tile corner radius 3.58 px. -->
+  <!-- Dot fitted to this size: r 2 px at (12, 10), so its box is x 10-14, y 8-12 on whole pixels (r 12 units of the 96 box; the small master has 10). Gap to the line 2 px, to the V 1.70 px, to the right edge 2 px. -->
+  <!-- Red on Neel is the weakest contrast in the mark, so the dot grows a little as the icon shrinks. -->
+  <rect id="tile" x="0" y="0" width="16" height="16" rx="3.58" fill="#F5F1E8"/>
+  <path id="jod" fill-rule="evenodd" fill="#231F6E" d="M0 4 L16 4 L16 6 L10 6 L5.5 14 L1 6 L0 6 Z M3 6 L8 6 L5.5 10.44 Z"/>
+  <circle id="dot" cx="12" cy="10" r="2" fill="#E2491F"/>
+</svg>

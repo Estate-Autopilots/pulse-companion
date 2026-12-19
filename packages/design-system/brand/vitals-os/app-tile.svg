@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <title>Vitals OS app tile (Jod)</title>
+  <!-- Grid 0.5. One closed outline, counter cut with fill-rule evenodd; the fillet tangent points are the only derived numbers. -->
+  <!-- App tile: line x 0-96, y 22.5-31.5 (9 thick). V axis x 36.5, outer 16.5-56.5 at the line, slope 2:5 (21.80 deg from vertical), arm 12 on the horizontal = 11.14 true, counter 16 wide, sharp apex y 81.5, apex fillet r 1.5 so the drawn tip is y 78.96. Tile 96 x 96, corner radius 21.5. -->
+  <!-- Same chassis as the parent: the V is the parent master moved by (1.5, 2), point for point. The stem leaves the slot; the dot takes it. -->
+  <!-- Dot r 8, centre (73, 45.5): on the stem axis (V axis + 36.5), its top 6 under the line (two thirds of the line). -->
+  <!-- The line runs off the tile on both sides (the parent line has two ends). It starts 1 below the end of the corner radius. -->
+  <!-- Optical: V set at x 16.5 and the dot edge at x 81, so the heavier V has the wider margin (16.5 against 15). -->
+  <!-- On light grounds (B5): the line is Chalk, so on Chalk or white the tile shows as a cap (y 0-22.5) and a body (y 31.5-96). That is intended: the line is the ground showing through, as in app-mono.svg. Never add a keyline and never recolour the line. -->
+  <rect id="tile" x="0" y="0" width="96" height="96" rx="21.5" fill="#231F6E"/>
+  <path id="jod" fill-rule="evenodd" fill="#F5F1E8" d="M0 22.5 L96 22.5 L96 31.5 L56.5 31.5 L37.89 78.02 A1.5 1.5 0 0 1 35.11 78.02 L16.5 31.5 L0 31.5 Z M28.5 31.5 L44.5 31.5 L37.43 49.18 A1 1 0 0 1 35.57 49.18 Z"/>
+  <circle id="dot" cx="73" cy="45.5" r="8" fill="#E2491F"/>
+</svg>
