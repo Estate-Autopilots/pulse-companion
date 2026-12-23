@@ -1,0 +1,128 @@
+/* What to do next and one task, inside the panel of the computer app. The colours, sizes and buttons are the kit's (kit/kit.css): 14 and 16
+   for words, 20 for the name of a task. Rows are 44 or more, everything sits on an 8-pt step, long names wrap. */
+.vd { padding: 0 8px 8px; }
+.vd[hidden], .vt [hidden], .vd [hidden] { display: none; }
+.vd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 8px; }
+.vd-note { display: inline-flex; align-items: center; gap: 6px; }
+.v .vd-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; width: 100%; min-height: 52px; padding: 6px 8px; border-radius: 12px; text-align: left; transition: background-color var(--v-quick) var(--v-ease); }
+.v button.vd-row:hover, .v .vt-link:is(button):hover { background: var(--v-hover); }
+.v button.vd-row:active:not(:disabled), .v .vt-link:active:not(:disabled) { transform: none; background: var(--v-chip); }
+.v .vd-row:not(:has(.vd-sub)) { min-height: 44px; align-items: center; }
+.vd-row:not(:has(.vd-sub)) :is(.vd-icon, .vd-side) { padding-top: 0; }
+.vd-icon { padding-top: 1px; color: var(--v-mute); }
+.vd-icon[data-tone="now"] { color: var(--v-now-ink); }
+.vd-icon[data-tone="trouble"] { color: var(--v-danger); }
+.vd-icon[data-tone="doing"] { color: var(--v-violet); }
+.vd-icon[data-tone="good"] { color: var(--v-good); }
+.vd-text { display: grid; min-width: 0; }
+.vd-title, .vd-sub { overflow-wrap: anywhere; }
+.vd-side { padding-top: 1px; color: var(--v-mute); font-weight: 500; white-space: nowrap; }
+.vd-side[data-tone="now"] { color: var(--v-now-ink); font-weight: 600; }
+.vd-side[data-tone="trouble"] { color: var(--v-danger); font-weight: 600; }
+.vd-side[data-tone="doing"] { color: var(--v-violet); font-weight: 600; }
+.vd-side[data-tone="good"] { color: var(--v-good); font-weight: 600; }
+.vd-end { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 8px 0; }
+.v .vd-more { gap: 4px; margin: 0 -8px 0 auto; padding: 0 8px; background: none; color: var(--v-mute); }
+.v .vd-more:hover { background: var(--v-hover); color: var(--v-ink); }
+.v .vd-beyond { flex: 1; }
+.vd-empty { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.vd-back .vd-list { animation: vd-back 200ms var(--v-ease) both; }
+@keyframes vd-back { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+/* The shape of what comes, only when it takes a moment. */
+.vd-coming { align-items: center; }
+.vd-coming, .vt-coming { animation: vd-appear 200ms 240ms ease-out both; }
+@keyframes vd-appear { from { opacity: 0; } to { opacity: 1; } }
+.vd-g-icon { width: 20px; height: 20px; }
+.vd-coming .vd-text { gap: 8px; }
+.vd-g-title { height: 14px; width: 74%; }
+.vd-g-title[data-i="1"] { width: 58%; }
+.vd-g-sub { height: 12px; width: 46%; }
+.vd-g-sub[data-i="0"] { width: 62%; }
+
+/* ---------------------------------------------------------------------------------------------- one task */
+.vt { display: flex; flex-direction: column; min-height: 100%; animation: vt-in 220ms var(--v-ease) both; }
+@keyframes vt-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.vt-top { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 4px; padding: 4px 8px 0; }
+.vt-where { text-align: center; overflow-wrap: anywhere; }
+.vt-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
+.vt-title { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.v .vt-title:focus-visible { outline: none; }
+.vt-facts { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: -8px !important; color: var(--v-mute); }
+.vt-facts [data-tone="danger"] { color: var(--v-danger); font-weight: 600; }
+.vt-facts [data-tone="now"] { color: var(--v-now-ink); font-weight: 600; }
+.vt-facts [data-tone="ink"] { color: var(--v-ink); font-weight: 500; }
+.vt-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--v-now-ink); }
+.vt-state { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 14px; background: var(--v-tint); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.vt-state[data-tone="back"] { background: var(--v-now-tint); }
+.vt-state[data-tone="good"] { background: var(--v-good-tint); }
+.vt-state[data-tone="trouble"] { background: var(--v-danger-tint); }
+.vt-state .v-mute, .vt-state .vt-said { color: var(--v-ink); }
+.vt-state-head { display: flex; align-items: center; gap: 8px; font-weight: 600 !important; }
+.vt-state[data-tone="back"] .vt-state-head { color: var(--v-now-ink); }
+.vt-state[data-tone="good"] .vt-state-head { color: var(--v-good); }
+.vt-state[data-tone="trouble"] .vt-state-head { color: var(--v-danger); }
+.vt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.v .vt-chips .v-btn { background: var(--v-card); }
+.v .vt-chips .v-btn:hover { background: var(--v-hover); }
+.vt-turn { width: 14px; height: 14px; border: 2px solid var(--v-border); border-top-color: transparent; border-radius: 50%; animation: vt-turn .9s linear infinite; }
+@keyframes vt-turn { to { transform: rotate(360deg); } }
+
+.vt-materials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.v .vt-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 84px; padding: 12px 4px 10px; border-radius: 14px; background: var(--v-chip); color: var(--v-chip-ink); text-align: center; overflow-wrap: anywhere; transition: background-color var(--v-quick) var(--v-ease), transform 90ms linear; }
+.v button.vt-tile:hover, .v .vt-tile[aria-expanded="true"] { background: var(--v-chip-hover); }
+.vt-tile-name { margin-top: 4px; font-weight: 600; }
+.vt-tile-where { color: var(--v-mute); }
+.v button.vt-tile .vt-tile-where { color: inherit; }
+.v div.vt-tile { background: none; border: 1px dashed var(--v-border); padding-block: 11px 9px; color: var(--v-mute); }
+.v div.vt-tile[data-there="text"] { border-style: solid; border-color: var(--v-card-edge); color: var(--v-ink); }
+
+.vt-links { margin: 0 -8px !important; }
+.v .vt-link { display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; column-gap: 12px; align-items: center; width: 100%; min-height: 44px; padding: 4px 8px; border-radius: 12px; text-align: left; transition: background-color var(--v-quick) var(--v-ease); }
+.vt-link > svg { color: var(--v-mute); }
+.vt-link-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-weight: 500; overflow-wrap: anywhere; }
+.vt-link-where { font-weight: 400; }
+.vt-number { font-weight: 600; }
+.vt-part { display: flex; flex-direction: column; gap: 4px; }
+.vt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.vt-head .v-icon { margin-right: -8px; }
+.vt-brief { display: grid; gap: 8px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.vt-brief p { white-space: pre-wrap; }
+.vt-brief [data-kind="head"] { font-weight: 600; }
+.vt-brief [data-kind="item"] { padding-left: 16px; text-indent: -16px; }
+.vt-brief [data-kind="item"]::before { content: "– "; color: var(--v-mute); }
+.v .vt-inline { display: inline; color: var(--v-violet); font-weight: 600; text-align: left; text-indent: 0; }
+.v .vt-inline:hover { filter: brightness(1.15); }
+
+/* The next step stays in sight while the page is read. */
+.vt-foot, .vt-sheets { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: var(--v-card); }
+.vt-foot { display: flex; gap: 8px; padding: 8px 16px 16px; }
+.vt-foot::before, .vt-sheets::before { content: ""; position: absolute; inset: -16px 0 auto; height: 16px; background: linear-gradient(to top, var(--v-card), transparent); pointer-events: none; }
+.v .vt-foot .v-btn { min-height: 44px; min-width: 96px; border-radius: 14px; }
+.v .vt-foot .v-btn-main { flex: 1; }
+.vt-closing { position: relative; display: grid; place-items: center; flex: 1; min-height: 44px; border-radius: 14px; background: var(--v-action); color: var(--v-action-ink); font-weight: 600; overflow: hidden; }
+.vt-closing > :last-child { position: relative; }
+.vt-fill { position: absolute; inset: 0; background: var(--v-action-well); transform-origin: 0 50%; animation: vt-fill 5s linear both; }
+@keyframes vt-fill { from { transform: scaleX(0); } to { transform: none; } }
+
+.vt-sheet { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 16px; border-top: 1px solid var(--v-card-edge); animation: v-rise 220ms var(--v-ease) both; }
+.v .vt-field { display: block; width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid var(--v-border); border-radius: 12px; background: var(--v-card); resize: none; line-height: 20px; }
+.v .vt-field::placeholder { color: var(--v-mute); opacity: 1; }
+.v .vt-field:focus-visible { outline-offset: 0; }
+.vt-say[data-tone="danger"] { color: var(--v-danger); font-weight: 500; }
+.v .vt-go { min-height: 44px; border-radius: 14px; }
+.vt-reasons { display: grid; margin: 0 -8px; }
+.vt-reason { display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; border-radius: 12px; }
+.vt-reason:hover { background: var(--v-hover); }
+.vt-reason[data-on="true"] { background: var(--v-chip); font-weight: 600; }
+.vt-reason input { position: absolute; opacity: 0; pointer-events: none; }
+.vt-reason:has(input:focus-visible) { outline: 2px solid var(--v-focus); outline-offset: -2px; }
+.vt-reason svg { visibility: hidden; color: var(--v-violet); }
+.vt-reason[data-on="true"] svg { visibility: visible; }
+
+.vt-coming { display: grid; gap: 12px; }
+.vt-g-tile { height: 84px; border-radius: 14px; }
+.vt-g-head { width: 92px; height: 14px; margin-top: 12px; }
+.vt-g-line { height: 12px; }
+.vt-g-line[data-i="1"] { width: 88%; }
+.vt-g-line[data-i="2"] { width: 60%; }
+@media (prefers-reduced-motion: reduce) { .vd-back .vd-list, .vd-coming, .vt, .vt-coming, .vt-sheet, .vt-fill, .vt-turn { animation: none !important; } }

@@ -33,7 +33,7 @@ const ICON_BREAK: &[u8] = include_bytes!("../icons/tray-break.png");
 const ICON_ALERT: &[u8] = include_bytes!("../icons/tray-alert.png");
 #[cfg(target_os = "macos")]
 const ICON_TEMPLATE: &[u8] = include_bytes!("../icons/tray-template.png");
-const PANEL: &str = "panel";
+pub(crate) const PANEL: &str = "panel";
 const SETTINGS: &str = "settings";
 const PANEL_WIDTH: f64 = 380.0;
 #[cfg(target_os = "macos")]
@@ -210,13 +210,22 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
 /// One Settings sheet (General, Notifications, Check-in & presence, Privacy & permissions, Account, Updates & about).
 pub(crate) fn show_settings(app: &AppHandle, section: Option<String>) {
     let section = section.filter(|s| s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-    if let Some(window) = app.get_webview_window(SETTINGS) {
-        if let Some(s) = &section { let _ = window.eval(format!("window.pulseSettings?.go({})", json!(s))); }
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+    let Some(window) = app.get_webview_window(SETTINGS) else {
+        let asked = section.clone();
+        appwin::beside(app, SETTINGS, move |app| settings_window(app, section), move |app| settings_section(app, asked));
         return;
-    }
+    };
+    settings_section(app, section);
+    if appwin::coming(app, SETTINGS) { return; }
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+fn settings_section(app: &AppHandle, section: Option<String>) {
+    if let (Some(window), Some(section)) = (app.get_webview_window(SETTINGS), section) { let _ = window.eval(format!("window.pulseSettings?.go({})", json!(section))); }
+}
+fn settings_window(app: &AppHandle, section: Option<String>) -> Option<(WebviewWindow, bool)> {
+    let (r, g, b) = appwin::colour(appwin::Ground::Settings, appwin::dark_now(app));
     let url = format!("settings.html{}", section.map(|s| format!("#{s}")).unwrap_or_default());
     let mut builder = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App(url.into()))
         .title("Settings")
@@ -224,18 +233,18 @@ pub(crate) fn show_settings(app: &AppHandle, section: Option<String>) {
         .min_inner_size(700., 500.)
         .maximizable(false)
         .center()
-        .visible(false);
+        .visible(false)
+        .background_color(tauri::window::Color(r, g, b, 255))
+        .on_page_load(|window, page| appwin::loaded(&window, &page));
     #[cfg(target_os = "macos")]
     { builder = builder.title_bar_style(tauri::TitleBarStyle::Transparent).hidden_title(true); }
     #[cfg(windows)]
     { builder = builder.effects(tauri::utils::config::WindowEffectsConfig { effects: vec![tauri::window::Effect::Mica], ..Default::default() }); }
-    if let Ok(window) = builder.build() {
-        appwin::ground(&window, appwin::Ground::Settings, appwin::is_dark(&window));
-        let sheet = window.clone();
-        window.on_window_event(move |event| if let WindowEvent::ThemeChanged(_) = event { appwin::ground(&sheet, appwin::Ground::Settings, appwin::is_dark(&sheet)); });
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    let window = builder.build().ok()?;
+    appwin::ground(&window, appwin::Ground::Settings, appwin::is_dark(&window));
+    let sheet = window.clone();
+    window.on_window_event(move |event| if let WindowEvent::ThemeChanged(_) = event { appwin::ground(&sheet, appwin::Ground::Settings, appwin::is_dark(&sheet)); });
+    Some((window, false))
 }
 
 /// pulse:// links from the OS, a second launch, notifications or page shortcuts.
@@ -271,6 +280,24 @@ async fn companion_request(app: AppHandle, path: String, body: Option<Value>) ->
     }
     let request_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || request_app.state::<Companion>().request(&path, body).map_err(err))
+        .await.map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string());
+    app.state::<Gate>().0.lock().unwrap().0 -= 1;
+    result?
+}
+
+/// The quick panel's day and the tasks in it: reading, Start, Hand in, Blocked and Done. Only the calls `day_door` names;
+/// the company is set in Rust.
+#[tauri::command]
+async fn companion_web(app: AppHandle, path: String, body: Option<Value>, tag: Option<String>) -> Result<Value, String> {
+    if !appwin::day_door(&path, body.is_some()) { return Err(companion::CallError::default().text()); }
+    let tag = tag.filter(|t| t.len() <= 200 && t.chars().all(|c| c.is_ascii_graphic()));
+    {
+        let gate_state = app.state::<Gate>(); let mut gate = gate_state.0.lock().unwrap();
+        if gate.1 { return Err("Vitals OS is installing an update. Try again after restart.".into()); }
+        gate.0 += 1;
+    }
+    let request_app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || appwin::web(&request_app, &path, body, tag.as_deref()).map_err(err))
         .await.map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string());
     app.state::<Gate>().0.lock().unwrap().0 -= 1;
     result?
@@ -359,6 +386,12 @@ async fn companion_sign_out(app: AppHandle) -> Result<Value, String> {
 fn open_pulse(app: AppHandle, path: String) -> Result<(), String> {
     appwin::open(&app, Some(appwin::safe_path(&path).unwrap_or_else(|| "/me".into())));
     Ok(())
+}
+/// Footage, script and references of a task: public web addresses only, in the person's own browser.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    let link = appwin::outside_link(&url).ok_or_else(|| "This link does not lead to a public web page.".to_string())?;
+    open_url(&link)
 }
 #[tauri::command]
 fn open_in_browser(state: State<'_, Companion>, path: String) -> Result<(), String> {
@@ -663,6 +696,8 @@ pub fn run() {
                 .visible(false)
                 .build()?;
             round_panel(&win);
+            #[cfg(windows)]
+            appwin::ground(&win, appwin::Ground::Panel, appwin::is_dark(&win));
             let handle = app.handle().clone();
             win.on_window_event(move |event| {
                 #[cfg(target_os = "macos")]
@@ -723,6 +758,7 @@ pub fn run() {
             update_healthy,
             companion_session,
             companion_request,
+            companion_web,
             pings::companion_ping_state,
             pings::companion_ping_enable,
             pings::companion_ping_fix,
@@ -735,6 +771,7 @@ pub fn run() {
             companion_sign_out,
             open_pulse,
             open_in_browser,
+            open_link,
             panel_fit,
             panel_show,
             panel_hide,

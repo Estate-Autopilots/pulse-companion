@@ -34,6 +34,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 :root[data-theme="dark"] .connect-foot { color: #A9A0B4; }
 :root[data-theme="dark"] .connect-foot button { color: #CFC3E6; }
 
-.connection-status { align-items: center; flex-wrap: wrap; padding-top: 8px; }
+/* The last line of the day: on one line, with room to press. */
+.connection-status { align-items: center; flex-wrap: wrap; min-height: 20px; padding-bottom: 12px; font-size: 14px; }
+.connection-status:has(button) { padding-bottom: 8px; }
+.connection-status[hidden] { display: none; }
 .connection-status span { flex: 1; min-width: 210px; }
-.connection-status button { flex-shrink: 0; padding: 4px 0; }
+.connection-status button { flex-shrink: 0; min-height: 36px; }

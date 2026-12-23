@@ -1,6 +1,6 @@
 // Settings: one sheet with a short list — General, Notifications, Check-in & presence, Privacy & permissions,
 // Account, Updates & about. Plain toggles with one-line explanations; every permission names what it gives you.
-import { prefsWith } from './companion/index.js';
+import { localClock, prefsWith } from './companion/index.js';
 import { markSvg } from './companion/mark.js';
 import { PING_TYPES, glyph, initials } from './companion/communications.js';
 import { applyTheme, followGround, store } from './prefs.js';
@@ -179,7 +179,7 @@ async function privacy() {
   const g = el('div', 'group'); g.append(el('h3', '', 'What Vitals OS never does')); const c = el('div', 'card'); c.append(never); g.append(c); s.append(g);
   if (activityOn && tracker?.seen?.length) {
     const list = el('ul', 'sent');
-    for (const e of tracker.seen.slice(-30).reverse()) list.append(el('li', '', `${new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${e.kind === 'usage' ? `${e.data?.tool ?? 'Work app'}: ${Math.round((e.data?.activeSeconds ?? 0) / 60)} min active, ${Math.round((e.data?.idleSeconds ?? 0) / 60)} min idle` : e.kind}`));
+    for (const e of tracker.seen.slice(-30).reverse()) list.append(el('li', '', `${localClock(Date.parse(e.at))} · ${e.kind === 'usage' ? `${e.data?.tool ?? 'Work app'}: ${Math.round((e.data?.activeSeconds ?? 0) / 60)} min active, ${Math.round((e.data?.idleSeconds ?? 0) / 60)} min idle` : e.kind}`));
     const sg = el('div', 'group'); sg.append(el('h3', '', 'Sent from this computer today')); const sc = el('div', 'card'); sc.append(list); sg.append(sc); s.append(sg);
   }
   return s;

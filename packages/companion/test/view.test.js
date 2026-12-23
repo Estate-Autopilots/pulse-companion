@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyLocal, allowedActions, actionRequest, badge, celebration, clockOffset, createWait, deriveView, liveSeconds, demoPayload, stopwatch, duration, addClock, friendlyClock, troubleView, wallMinutes } from '../src/index.js';
+import { sinceClock } from '../src/time.js';
 
 // 8 Oct 2026, 09:40 IST = 04:10 UTC.
 const IST = (hhmm, date = '2026-10-08') => Date.parse(`${date}T${hhmm}:00+05:30`);
@@ -15,6 +16,24 @@ test('time helpers', () => {
   assert.equal(friendlyClock('19:00'), '7:00 pm');
   assert.equal(friendlyClock('00:30'), '12:30 am');
   assert.equal(wallMinutes(IST('09:40'), 330), 9 * 60 + 40);
+  assert.equal(sinceClock(IST('17:58'), IST('19:00'), 330), '5:58 pm');
+  assert.equal(sinceClock(IST('17:58'), IST('09:00', '2026-10-10'), 330), 'Thu 5:58 pm');
+  assert.equal(sinceClock(IST('00:05'), IST('09:00', '2026-10-20'), 330), '8 Oct, 12:05 am');
+});
+
+test('nothing is said twice: the pill names only the place, the foot only what the page has not said, and after the check-out the big number stands alone', () => {
+  const inP = applyLocal(demoPayload('out', IST('09:58')), 'check-in', IST('09:58'), { mode: 'office' }), day = deriveView(inP, IST('11:58'));
+  assert.deepEqual([day.title, day.chip.text, day.status, day.footer], ['You’re checked in', 'Office', 'Checked in · Office', 'Shift 10:00 am – 7:00 pm']);
+  const pause = deriveView(applyLocal(inP, 'break-start', IST('12:00')), IST('12:15'));
+  assert.deepEqual([pause.title, pause.chip.text, pause.status], ['On a break', 'Office', 'On a break']);
+  const done = deriveView(applyLocal(inP, 'check-out', IST('19:07')), IST('19:30'));
+  assert.deepEqual([done.title, done.subtitle, done.chip, done.status], ['Done for today', 'Out at 7:07 pm. See you tomorrow!', null, 'Checked out']);
+  assert.doesNotMatch(done.subtitle, /worked/);
+  for (const state of ['off', 'leave', 'holiday']) assert.equal(deriveView(demoPayload(state, IST('11:00')), IST('11:00')).chip, null, state);
+  for (const [at, state] of [['09:40', 'out'], ['11:58', 'in'], ['12:15', 'break'], ['19:30', 'done']]) {
+    const view = deriveView(demoPayload(state, IST(at)), IST(at));
+    assert.doesNotMatch([view.title, view.subtitle, view.footer, view.status, view.chip?.text, view.next].join(' '), /\b(?:1[3-9]|2[0-3]):\d\d\b/, 'hours are said as "5:58 pm"');
+  }
 });
 
 test('before the shift: one-click check-in, waking up close to the start, countdown', () => {
@@ -89,7 +108,7 @@ test('days off, leave and holidays still allow checking in', () => {
     assert.deepEqual(v.actions.map((a) => a.id), ['check-in']);
     assert.match(v.actions[0].label, /anyway/);
   }
-  assert.match(deriveView(demoPayload('holiday', IST('11:00')), IST('11:00')).title, /Diwali/);
+  assert.match(deriveView(demoPayload('holiday', IST('11:00')), IST('11:00')).title, /Company holiday/);
 });
 
 test('celebrations: first check-in and streak milestones only', () => {

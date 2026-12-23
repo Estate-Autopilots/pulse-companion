@@ -1,6 +1,6 @@
 // The companion view model: what the desktop panel, Chrome popup, web widget and phone card show for one
 // /companion payload at one instant. Pure functions, so every surface (and the tests) agree on the same day.
-import { addClock, duration, friendlyClock, shortDay, stopwatch, wallMinutes } from './time.js';
+import { addClock, clockAt, duration, friendlyClock, shortDay, stopwatch, wallMinutes } from './time.js';
 
 export const MOODS = ['idle', 'waking', 'in', 'break', 'done', 'celebrate', 'sleepy'];
 export const ACTIONS = ['check-in', 'break-start', 'break-end', 'check-out'];
@@ -112,16 +112,18 @@ export function createWait(later, { clock = Date.now, limit = 3000 } = {}) {
 
 /** What a surface draws instead of a day that does not come: one sentence and one way out (the action "retry"). */
 export function troubleView(trouble) {
-  return { ...deriveView(null), state: 'trouble', title: trouble === 'offline' ? 'No connection' : 'Your day did not load', chip: null, actions: [{ id: 'retry', label: 'Try again', primary: true }] };
+  return { ...deriveView(null), state: 'trouble', status: 'No connection', title: trouble === 'offline' ? 'No connection' : 'Your day did not load', chip: null, actions: [{ id: 'retry', label: 'Try again', primary: true }] };
 }
 
 /**
  * Everything a surface needs to draw the companion at instant `at` (milliseconds on the server's clock).
  * `options.celebrate` forces the celebration pose (set briefly after a milestone check-in).
+ * `status` is the day in a few words for a place without a title (the tray menu). `chip` stands beside the title and is null when the
+ * title says it already.
  */
 export function deriveView(payload, at = Date.now(), options = {}) {
-  if (!payload) return { state: 'loading', mood: 'idle', title: 'Waking up…', subtitle: '', greeting: '', timer: null, chip: { tone: 'neutral', text: 'Connecting' }, actions: [], showModes: false, footer: '', next: null, waiting: null, late: 0 };
-  if (payload.attendanceEnabled !== true) return { state: 'disabled', mood: 'idle', title: 'Attendance is off for your organisation', subtitle: '', greeting: '', timer: null, chip: { tone: 'neutral', text: 'Attendance off' }, actions: [], showModes: false, footer: '', next: null, waiting: null, late: 0, pending: false };
+  if (!payload) return { state: 'loading', mood: 'idle', title: 'Waking up…', subtitle: '', greeting: '', timer: null, status: 'Connecting', chip: { tone: 'neutral', text: 'Connecting' }, actions: [], showModes: false, footer: '', next: null, waiting: null, late: 0 };
+  if (payload.attendanceEnabled !== true) return { state: 'disabled', mood: 'idle', title: 'Attendance is off for your organisation', subtitle: '', greeting: '', timer: null, status: 'Attendance off', chip: null, actions: [], showModes: false, footer: '', next: null, waiting: null, late: 0, pending: false };
   const offset = payload.utcOffsetMinutes ?? 330;
   const minutes = wallMinutes(at, offset);
   const night = minutes >= 22 * 60 || minutes < 6 * 60;
@@ -131,9 +133,10 @@ export function deriveView(payload, at = Date.now(), options = {}) {
   const entry = payload.entry, live = liveSeconds(entry, at), state = payload.state;
   const first = payload.person?.firstName ?? '';
   const mode = entry?.mode ? MODES[entry.mode] ?? entry.mode : null;
+  const place = (tone) => mode ? { tone, text: mode } : null;
   const next = payload.nextShift ? `Next shift ${payload.nextShift.date === payload.today ? 'today' : shortDay(payload.nextShift.date)} at ${friendlyClock(payload.nextShift.start)}` : null;
   const waiting = payload.waiting?.count ? { count: payload.waiting.count, href: payload.waiting.href ?? '/me', label: `${payload.waiting.count} ${payload.waiting.count === 1 ? 'request is' : 'requests are'} waiting for you` } : null;
-  const footer = shift.workingDay ? `Shift ${friendlyClock(shift.start)} – ${friendlyClock(shift.end)} · on time until ${friendlyClock(onTimeBy)}` : 'Not a working day for your shift';
+  const footer = shift.workingDay ? `Shift ${friendlyClock(shift.start)} – ${friendlyClock(shift.end)}` : 'Not a working day for your shift';
   const base = { state, greeting: greeting(minutes, first), footer, next, waiting, late: entry?.late ?? 0, pending: !!payload.pending, showModes: false };
   const act = (id, label, primary = false) => ({ id, label, primary });
 
@@ -141,25 +144,25 @@ export function deriveView(payload, at = Date.now(), options = {}) {
     return { ...base, mood: options.celebrate ? 'celebrate' : 'in', title: options.celebrate ? 'Checked in. Nice!' : 'You’re checked in',
       subtitle: options.celebrate && celebration(payload) ? celebration(payload) : entry?.late ? `In at ${clockOf(entry.in, offset)} · ${duration(entry.late * 60)} after the shift start` : `In at ${clockOf(entry.in, offset)}${live.breakTotal >= 60 ? ` · ${duration(live.breakTotal)} on breaks` : ''}`,
       timer: { seconds: live.worked, display: stopwatch(live.worked), label: 'worked today', running: true },
-      chip: { tone: entry?.late ? 'warning' : 'success', text: `Checked in${mode ? ` · ${mode}` : ''}` },
+      status: `Checked in${mode ? ` · ${mode}` : ''}`, chip: place(entry?.late ? 'warning' : 'success'),
       actions: [act('break-start', 'Break'), act('check-out', 'Check out')] };
   }
   if (state === 'break') {
     return { ...base, mood: 'break', title: 'On a break', subtitle: `Worked ${duration(live.worked)} so far. Take your time.`,
       timer: { seconds: live.onBreak, display: stopwatch(live.onBreak), label: 'on this break', running: true },
-      chip: { tone: 'info', text: 'On a break' },
+      status: 'On a break', chip: place('info'),
       actions: [act('break-end', 'Back', true), act('check-out', 'Check out')] };
   }
   if (state === 'done') {
-    return { ...base, mood: night ? 'sleepy' : 'done', title: 'Done for today', subtitle: `${duration(live.worked)} worked${entry?.out ? ` · out at ${clockOf(entry.out, offset)}` : ''}. See you tomorrow!`,
+    return { ...base, mood: night ? 'sleepy' : 'done', title: 'Done for today', subtitle: `${entry?.out ? `Out at ${clockOf(entry.out, offset)}. ` : ''}See you tomorrow!`,
       timer: { seconds: live.worked, display: stopwatch(live.worked), label: 'worked today', running: false },
-      chip: { tone: 'neutral', text: 'Checked out' },
+      status: 'Checked out', chip: null, ...(next ? { footer: '' } : {}),
       actions: [act('check-in', 'Check in again')] };
   }
   if (state === 'leave' || state === 'holiday' || state === 'off') {
-    const why = state === 'leave' ? 'You’re on leave today' : state === 'holiday' ? (payload.holiday ? `${payload.holiday} · holiday` : 'Holiday today') : 'Your day off';
+    const why = state === 'leave' ? 'You’re on leave today' : state === 'holiday' ? (!payload.holiday ? 'Holiday today' : /holiday/i.test(payload.holiday) ? payload.holiday : `${payload.holiday} · holiday`) : 'Your day off';
     return { ...base, mood: night ? 'sleepy' : 'idle', title: why, subtitle: 'Enjoy it. Check in only if you are working.',
-      timer: null, chip: { tone: 'neutral', text: state === 'leave' ? 'On leave' : state === 'holiday' ? 'Holiday' : 'Day off' },
+      timer: null, status: state === 'leave' ? 'On leave' : state === 'holiday' ? 'Holiday' : 'Day off', chip: null,
       actions: [act('check-in', 'Check in anyway')], showModes: true };
   }
   // Not checked in yet.
@@ -169,21 +172,18 @@ export function deriveView(payload, at = Date.now(), options = {}) {
   const afterEnd = Number.isFinite(endAt) && at > endAt;
   // PRESENCE-ONBOARD: the server noticed the person at an office and asks "Check in?" on every surface.
   const arrived = payload.arrival && shift.workingDay ? (payload.arrival.office ? `You’re at ${payload.arrival.office}` : 'You’re at the office') : null;
-  const title = arrived ?? (afterEnd ? 'Shift is over' : soon ? 'Ready when you are' : beforeStart ? 'Not checked in yet' : pastGrace ? 'Not checked in yet' : 'Ready when you are');
+  const notYet = !arrived && !afterEnd && !soon && (beforeStart || pastGrace), title = arrived ?? (afterEnd ? 'Shift is over' : notYet ? 'Not checked in yet' : 'Ready when you are');
   const subtitle = arrived ? 'Vitals OS noticed your arrival. One tap checks you in.' : afterEnd ? 'No check-in today. Working late? Check in to log it.'
     : beforeStart ? `Your shift starts at ${friendlyClock(shift.start)}. On time until ${friendlyClock(onTimeBy)}.`
-    : pastGrace ? `The shift started at ${friendlyClock(shift.start)}. Checking in now marks you late.` : `On time until ${friendlyClock(onTimeBy)}.`;
+    : pastGrace ? `Shift began at ${friendlyClock(shift.start)}. Checking in now marks you late.` : `On time until ${friendlyClock(onTimeBy)}.`;
   const countdown = beforeStart ? Math.floor((startAt - at) / 1000) : 0;
   return { ...base, mood: arrived ? 'waking' : night && !soon ? 'sleepy' : soon ? 'waking' : 'idle', title, subtitle,
     timer: beforeStart && countdown <= 12 * 3600 ? { seconds: countdown, display: stopwatch(countdown), label: 'until your shift', running: true } : null,
-    chip: { tone: pastGrace && !afterEnd ? 'warning' : 'neutral', text: 'Not checked in' },
-    actions: [act('check-in', 'Check in', true)], showModes: true };
+    status: 'Not checked in', chip: notYet ? pastGrace ? { tone: 'warning', text: 'Late' } : null : { tone: pastGrace && !afterEnd ? 'warning' : 'neutral', text: 'Not checked in' },
+    ...(arrived ? { footer: `${footer} · on time until ${friendlyClock(onTimeBy)}` } : {}), actions: [act('check-in', 'Check in', true)], showModes: true };
 }
 
-function clockOf(iso, offset) {
-  const m = wallMinutes(Date.parse(iso), offset);
-  return friendlyClock(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
-}
+const clockOf = (iso, offset) => clockAt(Date.parse(iso), offset);
 
 /** Tray / badge text: the shortest honest summary of the day. */
 export function badge(payload, at = Date.now()) {

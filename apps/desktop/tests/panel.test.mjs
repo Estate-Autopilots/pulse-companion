@@ -27,6 +27,14 @@ test('the shell opens no window until it decides; versions agree; tray icons exi
   }
 });
 
+test('the Mac draws the small sizes of the icon: they are stored the way it reads them, never as pictures it shows as noise', async () => {
+  const icns = await readFile(new URL('../src-tauri/icons/icon.icns', import.meta.url)), parts = new Map();
+  assert.equal(icns.toString('latin1', 0, 4), 'icns'); assert.equal(icns.readUInt32BE(4), icns.length);
+  for (let at = 8; at < icns.length; at += icns.readUInt32BE(at + 4)) parts.set(icns.toString('latin1', at, at + 4), icns.subarray(at + 8, at + icns.readUInt32BE(at + 4)));
+  for (const small of ['ic04', 'ic05']) assert.equal(parts.get(small)?.toString('latin1', 0, 4), 'ARGB', small);
+  for (const noise of ['icp4', 'icp5']) assert.equal(parts.has(noise), false, noise);
+});
+
 test('every command the panel calls is registered in the shell', async () => {
   const js = await read('../src/panel.js');
   const rust = await read('../src-tauri/src/lib.rs');

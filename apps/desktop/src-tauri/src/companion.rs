@@ -32,12 +32,15 @@ pub struct CallError {
     pub signed_out: bool,
 }
 impl CallError {
-    fn offline() -> Self { Self { message: "You’re offline. Vitals OS will catch up when you’re back online.".into(), offline: true, ..Default::default() } }
-    fn gate() -> Self { Self { message: "Vitals OS does not let apps in yet. Your admin needs to allow app access; until then use Vitals OS in the browser.".into(), gate: true, ..Default::default() } }
-    fn status(status: u16, message: &str) -> Self { Self { status, message: message.into(), ..Default::default() } }
-    fn signed_out() -> Self { Self { status: 401, message: "This computer was signed out of Vitals OS. Sign in again.".into(), signed_out: true, ..Default::default() } }
+    pub(crate) fn offline() -> Self { Self { message: "You’re offline. Vitals OS will catch up when you’re back online.".into(), offline: true, ..Default::default() } }
+    pub(crate) fn gate() -> Self { Self { message: "Vitals OS does not let apps in yet. Your admin needs to allow app access; until then use Vitals OS in the browser.".into(), gate: true, ..Default::default() } }
+    pub(crate) fn status(status: u16, message: &str) -> Self { Self { status, message: message.into(), ..Default::default() } }
+    pub(crate) fn signed_out() -> Self { Self { status: 401, message: "This computer was signed out of Vitals OS. Sign in again.".into(), signed_out: true, ..Default::default() } }
     pub fn text(&self) -> String { serde_json::to_string(self).unwrap_or_else(|_| "{\"message\":\"Vitals OS request failed\"}".into()) }
 }
+
+/// One answer of the site's own door (`/api/v0`), as the quick panel's day needs it: also the unchanged one (304).
+pub struct WebAnswer { pub status: u16, pub etag: Option<String>, pub time: Option<String>, pub body: Value }
 
 struct TwoStep { base: String, challenge: String }
 
@@ -310,6 +313,27 @@ impl Companion {
         let value: Value = resp.json().map_err(|_| CallError::status(status, "Vitals OS sent an unreadable answer"))?;
         Ok((status, value))
     }
+    /// A call to the site's own door with this computer's web session (appwin.rs keeps it; it never reaches a page).
+    /// Every call names the company this computer is signed in to: should the session ever have been moved to another
+    /// company, the server answers "Not found" instead of the other company's day.
+    pub fn web(&self, site: &str, path: &str, token: &str, company: &str, body: Option<&Value>, tag: Option<&str>) -> Result<WebAnswer, CallError> {
+        let url = format!("{site}/api/v0/{path}");
+        let mut req = if body.is_some() { self.client.post(&url) } else { self.client.get(&url) };
+        req = req.header("cookie", format!("pulse_session={token}")).header("origin", site).header("x-pulse-tab-org", company);
+        if let Some(tag) = tag { req = req.header("if-none-match", tag); }
+        if let Some(body) = body { req = req.json(body); }
+        let resp = req.send().map_err(|_| CallError::offline())?;
+        let status = resp.status().as_u16();
+        let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let (etag, time) = (header("etag"), header("x-vitals-time"));
+        if status == 304 { return Ok(WebAnswer { status, etag, time, body: Value::Null }); }
+        if (300..400).contains(&status) { return Err(CallError::gate()); }
+        if !header("content-type").is_some_and(|v| v.contains("json")) {
+            return Err(if status >= 500 { CallError::status(status, "Vitals OS is not answering right now") } else { CallError::gate() });
+        }
+        let body: Value = resp.json().map_err(|_| CallError::status(status, "Vitals OS sent an unreadable answer"))?;
+        Ok(WebAnswer { status, etag, time, body })
+    }
     fn fail(status: u16, data: &Value) -> CallError {
         CallError::status(status, data["error"].as_str().unwrap_or("Vitals OS refused this request"))
     }
@@ -510,6 +534,50 @@ mod tests {
             let error = companion.refreshed(&tokens).err().expect("refresh must fail temporarily");
             assert_eq!(error.status, status); assert!(!error.signed_out);
             assert_eq!(companion.tokens.lock().unwrap().as_ref().unwrap().refresh_token, tokens.refresh_token);
+            server.join().unwrap();
+        }
+    }
+
+    /// A server on this computer that answers the given replies one after another and hands back what it was asked.
+    fn answers(replies: Vec<String>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || replies.into_iter().map(|reply| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 8192];
+            let read = stream.read(&mut request).unwrap();
+            stream.write_all(reply.as_bytes()).unwrap();
+            String::from_utf8_lossy(&request[..read]).to_lowercase()
+        }).collect());
+        (site, server)
+    }
+
+    #[test]
+    fn the_day_names_its_company_and_understands_unchanged() {
+        let body = r#"{"today":"2026-12-23"}"#;
+        let (site, server) = answers(vec![
+            format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nETag: \"one\"\r\nX-Vitals-Time: 2026-12-23T04:31:07.412Z\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()),
+            "HTTP/1.1 304 Not Modified\r\nETag: \"one\"\r\nX-Vitals-Time: 2026-12-23T04:32:07.412Z\r\nConnection: close\r\n\r\n".into(),
+        ]);
+        let companion = Companion::new();
+        let company = "11111111-1111-4111-8111-111111111111";
+        let first = companion.web(&site, "me/day", "synthetic-session", company, None, None).ok().expect("the day");
+        assert_eq!((first.status, first.etag.as_deref(), first.body["today"].as_str()), (200, Some("\"one\""), Some("2026-12-23")));
+        let same = companion.web(&site, "me/day", "synthetic-session", company, None, first.etag.as_deref()).ok().expect("unchanged");
+        assert_eq!((same.status, same.time.as_deref(), same.body.is_null()), (304, Some("2026-12-23T04:32:07.412Z"), true));
+        let asked = server.join().unwrap();
+        assert!(asked.iter().all(|r| r.starts_with("get /api/v0/me/day ") && r.contains(&format!("x-pulse-tab-org: {company}")) && r.contains("cookie: pulse_session=synthetic-session")));
+        assert!(!asked[0].contains("if-none-match") && asked[1].contains("if-none-match: \"one\""));
+    }
+
+    #[test]
+    fn a_sign_in_page_instead_of_the_day_is_a_gate() {
+        for reply in ["HTTP/1.1 302 Found\r\nLocation: /login\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi"] {
+            let (site, server) = answers(vec![reply.into()]);
+            let error = Companion::new().web(&site, "me/day", "synthetic-session", "company", None, None).err().expect("a gate");
+            assert!(error.gate && !error.signed_out);
             server.join().unwrap();
         }
     }

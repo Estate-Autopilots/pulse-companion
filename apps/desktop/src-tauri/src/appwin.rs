@@ -6,13 +6,14 @@ use crate::companion::{self, Companion};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{atomic::{AtomicBool, AtomicU8, Ordering}, Mutex},
     time::{Duration, Instant},
 };
 use tauri::{
-    webview::{Cookie, DownloadEvent, NewWindowResponse},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    webview::{Cookie, DownloadEvent, NewWindowResponse, PageLoadEvent, PageLoadPayload},
+    AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 pub const MAIN: &str = "main";
@@ -20,22 +21,45 @@ const COOKIE: &str = "pulse_session";
 /// A second automatic sign-in inside this window is not attempted sooner than this, so signing out of Vitals OS in the
 /// window (which lands on /login) is respected instead of silently signing back in.
 const EXCHANGE_PAUSE: Duration = Duration::from_secs(600);
+/// A page that hangs must not keep its window away: after this long the window is shown as it is, on its own ground.
+const FIRST_PAGE: Duration = Duration::from_millis(1200);
+
+/// The web session this app got for this computer's pairing. It stays in memory: no page and no file ever holds it.
+#[derive(Clone)]
+struct WebSession { device: String, site: String, token: String }
+/// Whom this computer is signed in as: the company and the person that belong to its pairing.
+#[derive(Clone)]
+struct Owner { device: String, company: String, person: String }
+/// A window that is being opened: its place and its first page come from two sides, and it is shown when both are there.
+#[derive(Default)]
+struct Coming { placed: bool, loaded: bool, full: bool }
 
 #[derive(Default)]
 pub struct AppWindow {
-    exchanging: AtomicBool,
+    /// One exchange at a time: every new web session ends the earlier ones of this computer.
+    exchanging: Mutex<()>,
     last_exchange: Mutex<Option<(String, Instant)>>,
     cookie_device: Mutex<Option<String>>,
     /// What our own pages last said about their look: 0 nothing yet, 1 light, 2 dark.
     look: AtomicU8,
     /// The window shows the Vitals OS web app, not one of our own pages.
     web: AtomicBool,
+    session: Mutex<Option<WebSession>>,
+    owner: Mutex<Option<Owner>>,
+    /// One new window at a time, and those that are not shown yet.
+    building: Mutex<()>,
+    coming: Mutex<HashMap<&'static str, Coming>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct Geometry { pub x: i32, pub y: i32, pub width: u32, pub height: u32, #[serde(default)] pub maximized: bool }
+pub struct Geometry {
+    pub x: i32, pub y: i32, pub width: u32, pub height: u32,
+    #[serde(default)] pub maximized: bool,
+    /// Pixels per point of the screen it stood on; 0 in files of older versions.
+    #[serde(default)] pub scale: f64,
+}
 
-pub use pulse_desktop_core::navigation::{parse_link, safe_path, Link};
+pub use pulse_desktop_core::navigation::{day_door, outside_link, parse_link, safe_path, Link};
 
 /// A saved window rectangle is used only if it is still mostly on a connected screen.
 pub fn usable(g: &Geometry, screens: &[(i32, i32, u32, u32)]) -> bool {
@@ -47,16 +71,18 @@ pub fn usable(g: &Geometry, screens: &[(i32, i32, u32, u32)]) -> bool {
     })
 }
 
+/// Asked through a window, because the system tells about its screens only on the app's main thread.
+fn screens(app: &AppHandle) -> Vec<Monitor> { cookie_window(app).and_then(|win| win.available_monitors().ok()).unwrap_or_default() }
 fn geometry_file(app: &AppHandle) -> Option<PathBuf> { app.path().app_config_dir().ok().map(|d| d.join("app-window.json")) }
 fn load_geometry(app: &AppHandle) -> Option<Geometry> {
     let g: Geometry = serde_json::from_slice(&std::fs::read(geometry_file(app)?).ok()?).ok()?;
-    let screens: Vec<_> = app.available_monitors().ok()?.iter().map(|m| { let a = m.work_area(); (a.position.x, a.position.y, a.size.width, a.size.height) }).collect();
+    let screens: Vec<_> = screens(app).iter().map(|m| { let a = m.work_area(); (a.position.x, a.position.y, a.size.width, a.size.height) }).collect();
     usable(&g, &screens).then_some(g)
 }
 fn save_geometry(win: &WebviewWindow) {
     let app = win.app_handle();
     let Some(path) = geometry_file(app) else { return };
-    if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(false) { return; }
+    if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) || !win.is_visible().unwrap_or(false) { return; }
     let maximized = win.is_maximized().unwrap_or(false);
     let previous: Option<Geometry> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let g = if maximized {
@@ -64,11 +90,26 @@ fn save_geometry(win: &WebviewWindow) {
         match previous { Some(p) => Geometry { maximized: true, ..p }, None => return }
     } else {
         let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) else { return };
-        Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height, maximized: false }
+        Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height, maximized: false, scale: win.scale_factor().unwrap_or(0.0) }
     };
     if previous == Some(g) { return; }
     if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
     let _ = std::fs::write(path, serde_json::to_vec(&g).unwrap_or_default());
+}
+/// Puts a window where it stood last: first to its screen, so its size is measured there, and once more, because a window
+/// that comes to a screen with another scale moves while it changes its size.
+fn restore(win: &WebviewWindow, g: &Geometry) {
+    #[cfg(target_os = "macos")]
+    let (place, size) = {
+        // The Mac counts in points: the same numbers mean another place on a screen with another scale.
+        let scale = if g.scale > 0.0 { g.scale } else { win.scale_factor().unwrap_or(1.0) };
+        (tauri::LogicalPosition::new(f64::from(g.x) / scale, f64::from(g.y) / scale), tauri::LogicalSize::new(f64::from(g.width) / scale, f64::from(g.height) / scale))
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (place, size) = (tauri::PhysicalPosition::new(g.x, g.y), tauri::PhysicalSize::new(g.width, g.height));
+    let _ = win.set_position(place);
+    let _ = win.set_size(size);
+    let _ = win.set_position(place);
 }
 
 /// The Vitals OS site of this computer's server; none until the person enters their Vitals OS address.
@@ -95,27 +136,78 @@ addEventListener('keydown',e=>{const mod=mac?e.metaKey:e.ctrlKey;if(!mod||e.altK
  else if(!mac&&k==='['){e.preventDefault();history.back();}else if(!mac&&k===']'){e.preventDefault();history.forward();}},true);})();"#;
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window(MAIN) }
+/// All windows of the app share one cookie store. The quick panel always exists, the app window only once opened.
+fn cookie_window(app: &AppHandle) -> Option<WebviewWindow> { window(app).or_else(|| app.get_webview_window(crate::PANEL)) }
 
 /// Opens (or focuses) the app window, optionally at a Vitals OS path.
 pub fn open(app: &AppHandle, path: Option<String>) {
     let path = path.and_then(|p| safe_path(&p));
-    if let Some(win) = window(app) {
-        reveal(app, &win);
-        if let Some(path) = path { go(app, path); }
+    let Some(win) = window(app) else {
+        beside(app, MAIN, build, move |app| go(app, path.unwrap_or_else(|| "/".into())));
         return;
-    }
-    let handle = app.clone();
+    };
+    if !coming(app, MAIN) { reveal(app, &win); }
+    if let Some(path) = path { go(app, path); }
+}
+
+/// Makes a window beside the page or menu that asked for it: on Windows a web view cannot be made while another one waits
+/// for the answer of its call; both would wait for each other and the app would stand still. The new window stays hidden
+/// until it stands in its place with its first page in it, so nobody sees it white, empty or jumping. `make` also says
+/// whether it opens at full size; `then` runs as soon as the window exists.
+pub fn beside(app: &AppHandle, label: &'static str, make: impl FnOnce(&AppHandle) -> Option<(WebviewWindow, bool)> + Send + 'static, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<AppWindow>();
+        {
+            let _one = state.building.lock().unwrap_or_else(|e| e.into_inner());
+            // Asked twice at once: the first one made it.
+            if app.get_webview_window(label).is_none() {
+                state.coming.lock().unwrap().insert(label, Coming::default());
+                let Some((win, full)) = make(&app) else { state.coming.lock().unwrap().remove(label); return };
+                arrive(&win, |c| { c.placed = true; c.full = full; });
+            }
+        }
+        then(&app);
+        std::thread::sleep(FIRST_PAGE);
+        if let Some(win) = app.get_webview_window(label) { arrive(&win, |c| c.loaded = true); }
+    });
+}
+/// The window is on its way and shows itself in a moment.
+pub fn coming(app: &AppHandle, label: &str) -> bool { app.state::<AppWindow>().coming.lock().unwrap().contains_key(label) }
+/// For `on_page_load` of a window that was made with `beside`.
+pub fn loaded(win: &WebviewWindow, page: &PageLoadPayload<'_>) {
+    if matches!(page.event(), PageLoadEvent::Finished) { arrive(win, |c| c.loaded = true); }
+}
+fn arrive(win: &WebviewWindow, step: impl FnOnce(&mut Coming)) {
+    let state = win.state::<AppWindow>();
+    let mut coming = state.coming.lock().unwrap();
+    let Some(one) = coming.get_mut(win.label()) else { return };
+    step(one);
+    if !one.placed || !one.loaded { return; }
+    let full = one.full;
+    coming.remove(win.label());
+    drop(coming);
+    // Before it is shown: it appears at full size at once.
+    if full { let _ = win.maximize(); }
+    if win.label() == MAIN { reveal(win.app_handle(), win); return; }
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
+fn build(app: &AppHandle) -> Option<(WebviewWindow, bool)> {
     let nav_handle = app.clone();
+    let (r, g, b) = colour(Ground::Own, dark_now(app));
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("app.html".into()))
         .title("Vitals OS")
         .inner_size(1280.0, 820.0)
         .min_inner_size(880.0, 600.0)
         .visible(false)
+        .background_color(tauri::window::Color(r, g, b, 255))
         .initialization_script(INIT)
         .on_navigation(move |url| navigation(&nav_handle, url))
         .on_new_window({ let app = app.clone(); move |url, _features| { new_window(&app, &url); NewWindowResponse::Deny } })
         .on_download({ let app = app.clone(); move |_webview, event| download(&app, event) })
-        .on_page_load(|win, page| { win.state::<AppWindow>().web.store(!is_local(page.url()), Ordering::Relaxed); paint(&win); });
+        .on_page_load(|win, page| { win.state::<AppWindow>().web.store(!is_local(page.url()), Ordering::Relaxed); paint(&win); loaded(&win, &page); });
     #[cfg(target_os = "macos")]
     { builder = builder.title_bar_style(tauri::TitleBarStyle::Transparent).hidden_title(true); }
     #[cfg(windows)]
@@ -123,15 +215,11 @@ pub fn open(app: &AppHandle, path: Option<String>) {
     let saved = load_geometry(app);
     if saved.is_none() {
         // First open: 1280×820, or 90% of a smaller screen, centred, so the title bar is always on screen.
-        let (w, h) = app.primary_monitor().ok().flatten().map(|m| { let a = m.work_area(); let s = m.scale_factor(); (a.size.width as f64 / s, a.size.height as f64 / s) }).unwrap_or((1440.0, 900.0));
+        let (w, h) = cookie_window(app).and_then(|win| win.primary_monitor().ok().flatten()).map(|m| { let a = m.work_area(); let s = m.scale_factor(); (a.size.width as f64 / s, a.size.height as f64 / s) }).unwrap_or((1440.0, 900.0));
         builder = builder.inner_size((w * 0.9).min(1280.0).max(880.0), (h * 0.9).min(820.0).max(600.0)).center();
     }
-    let Ok(win) = builder.build() else { return };
-    if let Some(g) = saved {
-        let _ = win.set_size(PhysicalSize::new(g.width, g.height));
-        let _ = win.set_position(PhysicalPosition::new(g.x, g.y));
-        if g.maximized { let _ = win.maximize(); }
-    }
+    let win = builder.build().ok()?;
+    if let Some(g) = &saved { restore(&win, g); }
     paint(&win);
     let events = win.clone();
     win.on_window_event(move |event| match event {
@@ -146,8 +234,7 @@ pub fn open(app: &AppHandle, path: Option<String>) {
         }
         _ => {}
     });
-    reveal(app, &win);
-    go(&handle, path.unwrap_or_else(|| "/".into()));
+    Some((win, saved.is_some_and(|g| g.maximized)))
 }
 
 fn reveal(app: &AppHandle, win: &WebviewWindow) {
@@ -161,17 +248,27 @@ fn reveal(app: &AppHandle, win: &WebviewWindow) {
 
 /// The ground a page stands on. The title bar takes the same colour, so no strip of another colour stands above the page.
 #[derive(Clone, Copy)]
-pub enum Ground { Own, Settings, Web }
+pub enum Ground { Own, Settings, Web, #[cfg(windows)] Panel }
 
-pub fn ground(win: &WebviewWindow, page: Ground, dark: bool) {
-    // Own: src/app.css, Settings: --s-bg in src/settings.css, Web: the web app's canvas.
-    let (r, g, b) = match (page, dark) {
+/// Own: src/app.css, Settings: --s-bg in src/settings.css, Panel: src/panel-window.css, Web: the web app's canvas.
+pub fn colour(page: Ground, dark: bool) -> (u8, u8, u8) {
+    match (page, dark) {
         (Ground::Web, false) => (246, 246, 250),
         (Ground::Web, true) => (18, 18, 25),
+        #[cfg(windows)]
+        (Ground::Panel, false) => (255, 253, 249),
+        #[cfg(windows)]
+        (Ground::Panel, true) => (31, 27, 42),
         (_, false) => (245, 240, 232),
         (Ground::Own, true) => (18, 16, 24),
         (Ground::Settings, true) => (23, 20, 31),
-    };
+    }
+}
+/// The look for a window that does not exist yet, as the quick panel has it.
+pub fn dark_now(app: &AppHandle) -> bool { app.get_webview_window(crate::PANEL).is_some_and(|panel| is_dark(&panel)) }
+
+pub fn ground(win: &WebviewWindow, page: Ground, dark: bool) {
+    let (r, g, b) = colour(page, dark);
     // On macOS the transparent title bar shows this colour; Windows draws its own bar.
     let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
     #[cfg(windows)]
@@ -206,6 +303,9 @@ pub fn window_ground(window: WebviewWindow, dark: bool) {
     let app = window.app_handle();
     if let Some(main) = app.get_webview_window(MAIN) { paint(&main); }
     if let Some(settings) = app.get_webview_window(crate::SETTINGS) { ground(&settings, Ground::Settings, dark); }
+    // On a Mac the panel's window is clear, which makes its round corners.
+    #[cfg(windows)]
+    if let Some(panel) = app.get_webview_window(crate::PANEL) { ground(&panel, Ground::Panel, dark); }
 }
 
 /// Show a state on the bundled app.html (signed out, restoring, offline).
@@ -263,35 +363,88 @@ fn paired_with(session: &Value, device: &str, site: &url::Url) -> bool {
 }
 fn exchange(app: &AppHandle, win: &WebviewWindow, site: &url::Url) -> Result<(), String> {
     let state = app.state::<AppWindow>();
-    if state.exchanging.swap(true, Ordering::SeqCst) { return Err("Signing in…".into()); }
-    let result = (|| {
-        let companion = app.state::<Companion>();
-        let session = companion.session();
-        let device = session["deviceId"].as_str().ok_or("Sign in to open Vitals OS.")?;
-        let changed = "Your sign-in changed. Open Vitals OS again.";
-        if !paired_with(&session, device, site) { return Err(changed.to_string()); }
-        let issued = companion.request_for_device(device, "native/web-session", Some(json!({}))).map_err(|e| {
-            if e.signed_out { "This computer was signed out of Vitals OS. Sign in again.".to_string() } else if e.offline { "You’re offline.".to_string() } else { e.message.clone() }
-        })?;
-        if !paired_with(&companion.session(), device, site) { return Err(changed.to_string()); }
-        let token = issued["token"].as_str().filter(|t| t.len() == 43 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).ok_or("Vitals OS could not open your workspace here. Try again.")?;
-        let max_age = issued["maxAge"].as_i64().unwrap_or(2_592_000).clamp(3600, 2_592_000);
-        let host = site.host_str().ok_or("Vitals OS address is invalid")?.to_string();
-        let cookie = Cookie::build((COOKIE, token.to_string())).domain(host).path("/").secure(site.scheme() == "https").http_only(true)
-            .same_site(tauri::webview::cookie::SameSite::Lax).max_age(tauri::webview::cookie::time::Duration::seconds(max_age)).build();
-        win.set_cookie(cookie.clone()).map_err(|_| "This window could not keep your Vitals OS sign-in.".to_string())?;
-        // Sign-out may clear cookies between the pre-write check and this OS call. No other
-        // exchange can write a new pairing's cookie while exchanging is true, so remove ours.
-        if !paired_with(&companion.session(), device, site) {
-            let _ = win.delete_cookie(cookie);
-            return Err(changed.to_string());
-        }
-        *state.cookie_device.lock().unwrap() = Some(device.to_string());
-        *state.last_exchange.lock().unwrap() = Some((device.to_string(), Instant::now()));
-        Ok(())
-    })();
-    state.exchanging.store(false, Ordering::SeqCst);
-    result
+    let asked = Instant::now();
+    let _one = state.exchanging.lock().unwrap_or_else(|e| e.into_inner());
+    let companion = app.state::<Companion>();
+    let session = companion.session();
+    let device = session["deviceId"].as_str().ok_or("Sign in to open Vitals OS.")?;
+    let changed = "Your sign-in changed. Open Vitals OS again.";
+    if !paired_with(&session, device, site) { return Err(changed.to_string()); }
+    // The window and the quick panel often ask together when the app starts: the second one takes what the first one got.
+    let done = state.last_exchange.lock().unwrap().as_ref().is_some_and(|(of, at)| of == device && *at >= asked);
+    if done && web_session(app, device, site).is_some() { return Ok(()); }
+    let issued = companion.request_for_device(device, "native/web-session", Some(json!({}))).map_err(|e| {
+        if e.signed_out { "This computer was signed out of Vitals OS. Sign in again.".to_string() } else if e.offline { "You’re offline.".to_string() } else { e.message.clone() }
+    })?;
+    if !paired_with(&companion.session(), device, site) { return Err(changed.to_string()); }
+    let token = issued["token"].as_str().filter(|t| t.len() == 43 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).ok_or("Vitals OS could not open your workspace here. Try again.")?;
+    let max_age = issued["maxAge"].as_i64().unwrap_or(2_592_000).clamp(3600, 2_592_000);
+    let host = site.host_str().ok_or("Vitals OS address is invalid")?.to_string();
+    let cookie = Cookie::build((COOKIE, token.to_string())).domain(host).path("/").secure(site.scheme() == "https").http_only(true)
+        .same_site(tauri::webview::cookie::SameSite::Lax).max_age(tauri::webview::cookie::time::Duration::seconds(max_age)).build();
+    win.set_cookie(cookie.clone()).map_err(|_| "This window could not keep your Vitals OS sign-in.".to_string())?;
+    // Sign-out may clear cookies between the pre-write check and this OS call. No other
+    // exchange can write a new pairing's cookie while this one holds the lock, so remove ours.
+    if !paired_with(&companion.session(), device, site) {
+        let _ = win.delete_cookie(cookie);
+        return Err(changed.to_string());
+    }
+    *state.cookie_device.lock().unwrap() = Some(device.to_string());
+    *state.session.lock().unwrap() = Some(WebSession { device: device.to_string(), site: site.origin().ascii_serialization(), token: token.to_string() });
+    *state.last_exchange.lock().unwrap() = Some((device.to_string(), Instant::now()));
+    Ok(())
+}
+
+/// The web session of exactly this pairing and site, when this app already got one.
+fn web_session(app: &AppHandle, device: &str, site: &url::Url) -> Option<String> {
+    let kept = app.state::<AppWindow>().session.lock().unwrap().clone();
+    kept.filter(|s| s.device == device && s.site == site.origin().ascii_serialization()).map(|s| s.token)
+}
+fn exchanged_recently(app: &AppHandle, device: &str) -> bool {
+    app.state::<AppWindow>().last_exchange.lock().unwrap().as_ref().is_some_and(|(of, at)| of == device && at.elapsed() < EXCHANGE_PAUSE)
+}
+
+/// Asked once for each pairing, with the computer's own credential, so it is always the company it was paired in.
+fn owner(app: &AppHandle, device: &str) -> Result<Owner, companion::CallError> {
+    let kept = app.state::<AppWindow>().owner.lock().unwrap().clone();
+    if let Some(owner) = kept.filter(|o| o.device == device) { return Ok(owner); }
+    let me = app.state::<Companion>().request_for_device(device, "me", None)?;
+    let id = |key: &str| me[key].as_str().filter(|v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).map(str::to_string);
+    let (Some(company), Some(person)) = (id("org"), id("person")) else { return Err(companion::CallError::status(404, "Vitals OS has no day for this sign-in.")) };
+    let owner = Owner { device: device.to_string(), company, person };
+    *app.state::<AppWindow>().owner.lock().unwrap() = Some(owner.clone());
+    Ok(owner)
+}
+
+/// The quick panel's day and the buttons on it: the site's own door, with this computer's web session, always for the
+/// company it is paired in. The panel gets the answer with the names of the company and the person, never the session.
+/// Call it on a worker thread only: it may wait for the network and for the cookie store.
+pub fn web(app: &AppHandle, path: &str, body: Option<Value>, tag: Option<&str>) -> Result<Value, companion::CallError> {
+    let companion = app.state::<Companion>();
+    let session = companion.session();
+    let Some(device) = session["deviceId"].as_str() else { return Err(companion::CallError::signed_out()) };
+    let changed = || companion::CallError::status(409, "Your Vitals OS sign-in changed. Try again.");
+    let Some(site) = site(app).filter(|site| paired_with(&session, device, site)) else { return Err(changed()) };
+    let owner = owner(app, device)?;
+    let body = body.map(|mut body| { if let Some(fields) = body.as_object_mut() { fields.insert("org".into(), json!(owner.company)); } body });
+    let sign_in = || -> Result<String, companion::CallError> {
+        let win = cookie_window(app).ok_or_else(|| companion::CallError::status(0, "Vitals OS is still opening."))?;
+        exchange(app, &win, &site).map_err(|message| companion::CallError::status(0, &message))?;
+        web_session(app, device, &site).ok_or_else(changed)
+    };
+    let kept = web_session(app, device, &site);
+    let fresh = kept.is_none();
+    let token = match kept { Some(token) => token, None => sign_in()? };
+    let origin = site.origin().ascii_serialization();
+    let mut answer = companion.web(&origin, path, &token, &owner.company, body.as_ref(), tag)?;
+    // The session ended. Somebody who has just signed out in the window stays signed out there; otherwise sign in once more.
+    let on_sign_in = || window(app).and_then(|win| win.url().ok()).is_some_and(|url| url.path() == "/login");
+    if answer.status == 401 && !fresh && !exchanged_recently(app, device) && !on_sign_in() {
+        let token = sign_in()?;
+        answer = companion.web(&origin, path, &token, &owner.company, body.as_ref(), tag)?;
+    }
+    if !paired_with(&companion.session(), device, &site) { return Err(changed()); }
+    Ok(json!({"status": answer.status, "etag": answer.etag, "time": answer.time, "body": answer.body, "company": owner.company, "person": owner.person}))
 }
 
 fn navigation(app: &AppHandle, url: &url::Url) -> bool {
@@ -302,9 +455,7 @@ fn navigation(app: &AppHandle, url: &url::Url) -> bool {
         // unless that just happened, which means the person chose to sign out of the window.
         let session = app.state::<Companion>().session();
         if url.path() == "/login" && session["signedIn"].as_bool().unwrap_or(false) {
-            let recent = app.state::<AppWindow>().last_exchange.lock().unwrap().as_ref()
-                .is_some_and(|(device, time)| session["deviceId"].as_str() == Some(device.as_str()) && time.elapsed() < EXCHANGE_PAUSE);
-            if !recent {
+            if !exchanged_recently(app, session["deviceId"].as_str().unwrap_or("")) {
                 let next = url.query_pairs().find(|(k, _)| k == "next").and_then(|(_, v)| safe_path(&v)).unwrap_or_else(|| "/".into());
                 let app = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
@@ -358,12 +509,14 @@ fn download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
 
 /// After signing this computer out: the window forgets its web session and shows the sign-in screen.
 pub fn signed_out(app: &AppHandle) {
-    *app.state::<AppWindow>().cookie_device.lock().unwrap() = None;
-    let Some(win) = window(app) else { return };
-    if let Some(Ok(cookies)) = site(app).map(|site| win.cookies_for_url(site)) {
-        for c in cookies.into_iter().filter(|c| c.name() == COOKIE) { let _ = win.delete_cookie(c); }
+    let state = app.state::<AppWindow>();
+    *state.cookie_device.lock().unwrap() = None;
+    *state.session.lock().unwrap() = None;
+    *state.owner.lock().unwrap() = None;
+    if let (Some(win), Some(site)) = (cookie_window(app), site(app)) {
+        for c in win.cookies_for_url(site).unwrap_or_default().into_iter().filter(|c| c.name() == COOKIE) { let _ = win.delete_cookie(c); }
     }
-    *app.state::<AppWindow>().last_exchange.lock().unwrap() = None;
+    *state.last_exchange.lock().unwrap() = None;
     local(app, "signed-out", None);
 }
 
@@ -454,8 +607,16 @@ mod tests {
     #[test]
     fn saved_rectangles_must_be_on_a_screen() {
         let screens = [(0, 0, 1920, 1040)];
-        assert!(usable(&Geometry { x: 100, y: 80, width: 1280, height: 820, maximized: false }, &screens));
-        assert!(!usable(&Geometry { x: 5000, y: 80, width: 1280, height: 820, maximized: false }, &screens));
-        assert!(!usable(&Geometry { x: 0, y: 0, width: 200, height: 100, maximized: false }, &screens));
+        let at = |x, y, width, height| Geometry { x, y, width, height, maximized: false, scale: 1.0 };
+        assert!(usable(&at(100, 80, 1280, 820), &screens));
+        assert!(!usable(&at(5000, 80, 1280, 820), &screens));
+        assert!(!usable(&at(0, 0, 200, 100), &screens));
+    }
+    #[test]
+    fn a_place_saved_by_an_older_version_is_still_read() {
+        let old: Geometry = serde_json::from_str(r#"{"x":10,"y":20,"width":1280,"height":820,"maximized":true}"#).unwrap();
+        assert_eq!(old, Geometry { x: 10, y: 20, width: 1280, height: 820, maximized: true, scale: 0.0 });
+        let new = Geometry { scale: 2.0, ..old };
+        assert_eq!(serde_json::from_slice::<Geometry>(&serde_json::to_vec(&new).unwrap()).unwrap(), new);
     }
 }

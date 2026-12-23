@@ -1,6 +1,7 @@
 // Inbox and conversations reuse Vitals OS's member-scoped routes. No second chat storage.
 // The shell is the companion's frame on every surface: who is signed in, a segmented Today / Inbox / Chats control
 // with unread pills, one actionable banner only when a ping cannot arrive, and a messenger-style Chats tab.
+import { localClock } from './time.js';
 
 export function createFeed({call,load=()=>null,save=()=>{},acknowledge=async()=>{},onSnapshot=()=>{},onPing=()=>{},onError=()=>{}}){
  let session=null,cursor=null,page=null,busy=false,epoch=0,seen=new Set();
@@ -140,9 +141,9 @@ function pill(count, label) {
 
 /**
  * The companion shell. Options: call(path, body), onOpen(href), onSwitch(), onResize(), onFixPings() (or the older
- * onEnablePings()), isVisible(), platform, tools: [{ id, label, icon, onClick }], store: { get(key, fallback), set(key, value) }.
+ * onEnablePings()), isVisible(), platform, tools: [{ id, label, icon, onClick }], store: { get(key, fallback), set(key, value) }, clock().
  */
-export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},onEnablePings,onFixPings=onEnablePings,isVisible=()=>true,platform='desktop',tools=null,store=null}){
+export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},onEnablePings,onFixPings=onEnablePings,isVisible=()=>true,platform='desktop',tools=null,store=null,clock=Date.now}){
  const shell = element('section', undefined, 'pc-communications');
  shell.dataset.platform = platform;
  // Top bar: who is signed in and the host's tools (desktop: Vitals OS window, Settings, Hide).
@@ -243,7 +244,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
     const item = element('button', undefined, `pc-row pc-inbox-row${row.readAt ? '' : ' pc-unread'}`); item.type = 'button';
     const icon = element('span', undefined, `pc-kind pc-kind-${row.kind ?? 'update'}`); icon.insertAdjacentHTML('beforeend', glyph(row.kind, 16));
     const body = element('span', undefined, 'pc-row-body');
-    body.append(element('span', row.title, 'pc-row-title pc-wrap'), element('time', shortTime(row.at), 'pc-row-time'));
+    body.append(element('span', row.title, 'pc-row-title pc-wrap'), element('time', shortTime(row.at, clock()), 'pc-row-time'));
     const action = element('span', primaryAction(row), 'pc-row-action');
     item.append(icon, body, action);
     item.setAttribute('aria-label', `${row.readAt ? '' : 'Unread. '}${row.title}. ${primaryAction(row)}`);
@@ -290,7 +291,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   const group = ch.kind !== 'direct';
   const body = element('span', undefined, 'pc-row-body');
   const top = element('span', undefined, 'pc-row-top');
-  top.append(element('span', ch.name, 'pc-row-title'), element('time', ch.lastAt ? shortTime(ch.lastAt) : '', 'pc-row-time'));
+  top.append(element('span', ch.name, 'pc-row-title'), element('time', ch.lastAt ? shortTime(ch.lastAt, clock()) : '', 'pc-row-time'));
   const bottom = element('span', undefined, 'pc-row-bottom');
   const preview = ch.preview ? `${group && ch.previewAuthor ? `${ch.previewAuthor.split(' ')[0]}: ` : ''}${ch.preview}` : group ? (ch.members ? `${ch.members} members` : 'Group') : 'Say hello';
   bottom.append(element('span', preview, 'pc-row-preview'));
@@ -367,7 +368,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   if (!messages.length) { messagesHost.append(element('p', 'No messages yet. Say hello.', 'pc-empty-text pc-center')); return; }
   let lastDay = '', lastAuthor = '', lastAt = 0;
   for (const m of messages) {
-   const at = Date.parse(m.createdAt), day = dayLabel(m.createdAt);
+   const at = Date.parse(m.createdAt), day = dayLabel(m.createdAt, clock());
    if (day !== lastDay) { const sep = element('div', undefined, 'pc-day'); sep.append(element('span', day)); messagesHost.append(sep); lastDay = day; lastAuthor = ''; }
    const mine = !!viewer && m.authorId === viewer;
    const continued = m.authorId === lastAuthor && at - lastAt < 5 * 60000;
@@ -376,7 +377,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
    bubble.append(element('p', m.removed ? 'Message removed' : m.body, m.removed ? 'pc-removed' : undefined));
    const meta = element('span', undefined, 'pc-bubble-meta');
    if (m.attachments?.length || m.replies) meta.append(element('span', [m.attachments?.length ? `${m.attachments.length} file${m.attachments.length > 1 ? 's' : ''}` : '', m.replies ? `${m.replies} repl${m.replies > 1 ? 'ies' : 'y'}` : ''].filter(Boolean).join(' · ')));
-   meta.append(element('time', new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
+   meta.append(element('time', localClock(at)));
    bubble.append(meta);
    messagesHost.append(bubble);
    lastAuthor = m.authorId; lastAt = at;

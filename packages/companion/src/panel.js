@@ -62,7 +62,7 @@ export function mountPanel(root, handlers = {}) {
       head.append(pip);
     }
     const hello = el('div', 'pc-hello');
-    if (view.greeting) hello.append(el('p', 'pc-greet', view.greeting));
+    if (view.greeting && !ui.compact) hello.append(el('p', 'pc-greet', view.greeting)); // compact: the name stands above it already
     hello.append(el('h2', 'pc-title', view.title));
     if (view.chip) {
       const chip = el('span', 'pc-chip', view.chip.text);

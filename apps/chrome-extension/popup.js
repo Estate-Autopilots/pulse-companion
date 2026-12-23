@@ -153,7 +153,8 @@ async function act(id) {
     const r = await ask({ op: 'act', action: id, extra });
     s.day = r.day;
     const first = id === 'check-in' && r.day?.payload?.streak?.firstCheckIn;
-    state.status = first ? null : { text: id === 'check-in' ? 'Checked in. Have a good day!' : id === 'break-start' ? 'Enjoy your break' : id === 'break-end' ? 'Welcome back' : 'Checked out. See you tomorrow!', tone: 'success' };
+    const words = { 'check-in': 'Have a good day!', 'break-start': 'Enjoy your break', 'break-end': 'Welcome back' }[id]; // after the check-out the card says it all
+    state.status = first || !words ? null : { text: words, tone: 'success' };
     if (id === 'check-in') { state.celebrate = true; setTimeout(() => { state.celebrate = false; render(); }, 3200); }
   } catch (e) { s.day = { ...s.day, payload: before }; state.status = { text: e.message, tone: 'warning' }; }
   finally { state.busy = false; render(); }
