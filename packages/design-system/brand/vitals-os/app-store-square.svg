@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Vitals OS store icon: full-bleed square, 1024 grid (Jod)</title>
+  <!-- For the App Store and Play Store. Full bleed, no corner radius, no transparency: the store applies its own mask. -->
+  <!-- Geometry: app-tile.svg multiplied by 1024/96 (10 2/3), written in the units of a 1024 px icon. Nothing is redrawn. -->
+  <!-- Line y 240-336 (96 thick, on whole pixels), running off both edges. V outer x 176-602.67, axis x 389.33, drawn tip y 842.25. Dot r 85.33 at (778.67, 485.33). -->
+  <!-- Export the 1024 px PNG from this file at 1:1. Never export a store icon from the rounded tile. -->
+  <rect id="tile" x="0" y="0" width="1024" height="1024" fill="#231F6E"/>
+  <path id="jod" fill-rule="evenodd" fill="#F5F1E8" d="M0 240 L1024 240 L1024 336 L602.67 336 L404.19 832.19 A16 16 0 0 1 374.48 832.19 L176 336 L0 336 Z M304 336 L474.67 336 L399.24 524.57 A10.67 10.67 0 0 1 379.43 524.57 Z"/>
+  <circle id="dot" cx="778.67" cy="485.33" r="85.33" fill="#E2491F"/>
+</svg>

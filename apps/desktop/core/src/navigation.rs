@@ -1,6 +1,6 @@
 //! Pure navigation rules used by the native window and checked by ordinary core CI.
 
-/// Only plain Pulse paths open in the window, never another origin or encoded markup.
+/// Only plain Vitals OS paths open in the window, never another origin or encoded markup.
 pub fn safe_path(path: &str) -> Option<String> {
     let path = path.trim();
     if !path.starts_with('/') || path.starts_with("//") || path.len() > 600

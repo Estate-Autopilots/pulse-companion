@@ -1,7 +1,7 @@
-//! The Pulse app window: the whole Pulse web app (production by default) in a native window, signed in with this
-//! computer's device pairing. The device credential is exchanged for a Pulse web session cookie that Rust sets
+//! The Vitals OS app window: the whole Vitals OS web app (production by default) in a native window, signed in with this
+//! computer's device pairing. The device credential is exchanged for a Vitals OS web session cookie that Rust sets
 //! directly in the window's cookie store, so no token ever appears in a URL, in page JavaScript or in history.
-//! Remote Pulse pages get no native commands (no remote capability exists); only bundled pages talk to Rust.
+//! Remote Vitals OS pages get no native commands (no remote capability exists); only bundled pages talk to Rust.
 use crate::companion::{self, Companion};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -17,7 +17,7 @@ use tauri::{
 
 pub const MAIN: &str = "main";
 const COOKIE: &str = "pulse_session";
-/// A second automatic sign-in inside this window is not attempted sooner than this, so signing out of Pulse in the
+/// A second automatic sign-in inside this window is not attempted sooner than this, so signing out of Vitals OS in the
 /// window (which lands on /login) is respected instead of silently signing back in.
 const EXCHANGE_PAUSE: Duration = Duration::from_secs(600);
 
@@ -67,7 +67,7 @@ fn save_geometry(win: &WebviewWindow) {
     let _ = std::fs::write(path, serde_json::to_vec(&g).unwrap_or_default());
 }
 
-/// The Pulse site of this computer's server; none until the person enters their Pulse address.
+/// The Vitals OS site of this computer's server; none until the person enters their Vitals OS address.
 fn site(app: &AppHandle) -> Option<url::Url> {
     app.state::<Companion>().base().and_then(|base| url::Url::parse(&companion::site(&base)).ok())
 }
@@ -92,7 +92,7 @@ addEventListener('keydown',e=>{const mod=mac?e.metaKey:e.ctrlKey;if(!mod||e.altK
 
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window(MAIN) }
 
-/// Opens (or focuses) the app window, optionally at a Pulse path.
+/// Opens (or focuses) the app window, optionally at a Vitals OS path.
 pub fn open(app: &AppHandle, path: Option<String>) {
     let path = path.and_then(|p| safe_path(&p));
     if let Some(win) = window(app) {
@@ -103,7 +103,7 @@ pub fn open(app: &AppHandle, path: Option<String>) {
     let handle = app.clone();
     let nav_handle = app.clone();
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("app.html".into()))
-        .title("Pulse")
+        .title("Vitals OS")
         .inner_size(1280.0, 820.0)
         .min_inner_size(880.0, 600.0)
         .visible(false)
@@ -154,7 +154,7 @@ fn reveal(app: &AppHandle, win: &WebviewWindow) {
     let _ = win.set_focus();
 }
 
-/// Window background behind the page and, on macOS, the transparent title bar: the Pulse canvas colour.
+/// Window background behind the page and, on macOS, the transparent title bar: the Vitals OS canvas colour.
 fn paint(win: &WebviewWindow) {
     let dark = matches!(win.theme(), Ok(tauri::Theme::Dark));
     let _ = win.set_background_color(Some(if dark { tauri::window::Color(17, 17, 24, 255) } else { tauri::window::Color(246, 246, 250, 255) }));
@@ -173,7 +173,7 @@ fn local(app: &AppHandle, state: &str, message: Option<&str>) {
 }
 fn local_origin() -> &'static str { if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" } }
 
-/// Navigate to a Pulse page, signing the window in first when this computer is paired.
+/// Navigate to a Vitals OS page, signing the window in first when this computer is paired.
 pub fn go(app: &AppHandle, path: String) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -195,7 +195,7 @@ pub fn go(app: &AppHandle, path: String) {
             if let Err(message) = exchange(&app, &win, &site) { local(&app, "error", Some(&message)); return; }
         }
         if !paired_with(&companion.session(), session["deviceId"].as_str().unwrap_or(""), &site) {
-            local(&app, "error", Some("Your sign-in changed. Open Pulse again.")); return;
+            local(&app, "error", Some("Your sign-in changed. Open Vitals OS again.")); return;
         }
         if let Ok(target) = site.join(&path) { let _ = win.navigate(target); }
     });
@@ -207,7 +207,7 @@ fn reachable(site: &url::Url) -> bool {
         .and_then(|c| c.get(health).send()).map(|r| r.status().as_u16() < 500).unwrap_or(false)
 }
 
-/// Device credential → a 30-day Pulse web session for this window only (revoked with the device).
+/// Device credential → a 30-day Vitals OS web session for this window only (revoked with the device).
 fn paired_with(session: &Value, device: &str, site: &url::Url) -> bool {
     !device.is_empty() && session["signedIn"].as_bool() == Some(true)
         && session["deviceId"].as_str() == Some(device)
@@ -219,19 +219,19 @@ fn exchange(app: &AppHandle, win: &WebviewWindow, site: &url::Url) -> Result<(),
     let result = (|| {
         let companion = app.state::<Companion>();
         let session = companion.session();
-        let device = session["deviceId"].as_str().ok_or("Sign in to open Pulse.")?;
-        let changed = "Your sign-in changed. Open Pulse again.";
+        let device = session["deviceId"].as_str().ok_or("Sign in to open Vitals OS.")?;
+        let changed = "Your sign-in changed. Open Vitals OS again.";
         if !paired_with(&session, device, site) { return Err(changed.to_string()); }
         let issued = companion.request_for_device(device, "native/web-session", Some(json!({}))).map_err(|e| {
-            if e.signed_out { "This computer was signed out of Pulse. Sign in again.".to_string() } else if e.offline { "You’re offline.".to_string() } else { e.message.clone() }
+            if e.signed_out { "This computer was signed out of Vitals OS. Sign in again.".to_string() } else if e.offline { "You’re offline.".to_string() } else { e.message.clone() }
         })?;
         if !paired_with(&companion.session(), device, site) { return Err(changed.to_string()); }
-        let token = issued["token"].as_str().filter(|t| t.len() == 43 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).ok_or("Pulse could not open your workspace here. Try again.")?;
+        let token = issued["token"].as_str().filter(|t| t.len() == 43 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).ok_or("Vitals OS could not open your workspace here. Try again.")?;
         let max_age = issued["maxAge"].as_i64().unwrap_or(2_592_000).clamp(3600, 2_592_000);
-        let host = site.host_str().ok_or("Pulse address is invalid")?.to_string();
+        let host = site.host_str().ok_or("Vitals OS address is invalid")?.to_string();
         let cookie = Cookie::build((COOKIE, token.to_string())).domain(host).path("/").secure(site.scheme() == "https").http_only(true)
             .same_site(tauri::webview::cookie::SameSite::Lax).max_age(tauri::webview::cookie::time::Duration::seconds(max_age)).build();
-        win.set_cookie(cookie.clone()).map_err(|_| "This window could not keep your Pulse sign-in.".to_string())?;
+        win.set_cookie(cookie.clone()).map_err(|_| "This window could not keep your Vitals OS sign-in.".to_string())?;
         // Sign-out may clear cookies between the pre-write check and this OS call. No other
         // exchange can write a new pairing's cookie while exchanging is true, so remove ours.
         if !paired_with(&companion.session(), device, site) {
@@ -275,20 +275,20 @@ fn navigation(app: &AppHandle, url: &url::Url) -> bool {
     false
 }
 
-/// Links that ask for a new window: Pulse pages stay in this window, everything else opens in the browser.
+/// Links that ask for a new window: Vitals OS pages stay in this window, everything else opens in the browser.
 fn new_window(app: &AppHandle, url: &url::Url) {
     if site(app).is_some_and(|site| same_site(url, &site)) {
         if let Some(win) = window(app) { let _ = win.navigate(url.clone()); }
     } else if matches!(url.scheme(), "https" | "http" | "mailto") { let _ = crate::open_url(url.as_str()); }
 }
 
-/// Files from Pulse (chat attachments, exports) go to Downloads without overwriting anything.
+/// Files from Vitals OS (chat attachments, exports) go to Downloads without overwriting anything.
 fn download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
     match event {
         DownloadEvent::Requested { url, destination } => {
             let Ok(dir) = app.path().download_dir() else { return true };
             let name = destination.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty())
-                .or_else(|| url.path_segments().and_then(|mut s| s.next_back().map(str::to_string))).unwrap_or_else(|| "Pulse download".into());
+                .or_else(|| url.path_segments().and_then(|mut s| s.next_back().map(str::to_string))).unwrap_or_else(|| "Vitals OS download".into());
             let name: String = name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).take(120).collect();
             let mut target = dir.join(&name);
             let (stem, ext) = match name.rsplit_once('.') { Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")), _ => (name.clone(), String::new()) };

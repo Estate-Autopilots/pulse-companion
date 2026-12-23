@@ -10,16 +10,33 @@
   --theme-text-muted: #66687e;
   --theme-border: #dbdce8;
   --theme-border-strong: #c5c7d8;
+  /* VITALS-ASSIST-4 (WCAG 1.4.11): the edge of a text field, select or text area, 3:1 or more on the surface (3.63),
+     the canvas (3.37) and the subtle surface (3.17); --theme-border stays the hairline for cards and dividers. */
+  --theme-border-control: #83859a;
   --theme-action: #5b45d6;
   --theme-action-hover: #4a35c0;
   --theme-action-text: #ffffff;
   --theme-focus: #7a68e6;
+  /* VITALS-DESIGN-5: the docs purple (Docs keep their own violet, a fixed hue, not the company accent). Light: the
+     words on the surface 5.36:1, the white label on the fill 5.36:1, the fill's edge on the surface 5.36:1. */
+  --theme-docs-accent: #6b4cf0;
+  --theme-docs-accent-text: #ffffff;
   --theme-info: #4167cf;
   --theme-success: #328267;
-  --theme-warning: #9a6209;
+  /* VITALS-ASSIST-4: the tick or words on a success fill: white on #328267 4.64:1. */
+  --theme-success-text: #ffffff;
+  /* EST-1202: a shade deeper (was #9a6209), so warning words read at 4.5:1 or more on their own tinted chips (4.87:1)
+     and on the subtle surface (5.27:1, was 4.45:1). */
+  --theme-warning: #8a5807;
   --theme-danger: #b54646;
+  /* VITALS-ASSIST-4: words on a danger fill (the red count badge): white on #b54646 5.34:1. */
+  --theme-danger-text: #ffffff;
+  /* VITALS-ASSIST-4 (judge 11 Dec): every count badge (tab bar, rail, bell, new dots) has a fill and label of its own:
+     in light the danger red with white (5.34:1). */
+  --theme-badge: #b54646;
+  --theme-badge-text: #ffffff;
   --theme-disabled-surface: #eef1f5;
-  --theme-disabled-text: #9099a8;
+  --theme-disabled-text: #7f8396;
   --theme-shadow: 0 8px 28px rgb(24 20 60 / 7%);
   --theme-brand-2: #8b5cf6;
   --theme-transition-duration: 160ms;
@@ -34,18 +51,70 @@
   --theme-text-muted: #a7a8bb;
   --theme-border: #31313f;
   --theme-border-strong: #474859;
+  /* VITALS-ASSIST-4: the field edge in dark, 3:1 or more on the surface (3.55), canvas (3.84) and subtle (3.19). */
+  --theme-border-control: #6e7085;
   --theme-action: #a99cff;
   --theme-action-hover: #bdb3ff;
   --theme-action-text: #17123a;
   --theme-focus: #b8adff;
+  /* The same docs purple lightened along its own hue (color-mix(in oklab, #6b4cf0 80%, white): white has no hue, so the
+     oklab hue stays -75.6°) to the first 5% step that passes WCAG AA on the dark surface #1a1a24: words 4.84:1 (≥ 4.5),
+     the fill's edge 4.84:1 (≥ 3). The steps before fail as words: 100% #6b4cf0 3.22, 95% 3.57, 90% 3.95, 85% 4.37.
+     White on this fill is 3.57:1, so its label is the dark ink (4.97:1), as on every dark action fill. */
+  --theme-docs-accent: #8376f6;
+  --theme-docs-accent-text: #17123a;
   --theme-info: #8da5ff;
   --theme-success: #79c3a5;
+  /* VITALS-ASSIST-4: white on the dark theme's light green was 2.1:1; the dark ink reads 8.6:1. */
+  --theme-success-text: #1a1a24;
   --theme-warning: #e2b667;
   --theme-danger: #e38e8e;
+  /* VITALS-ASSIST-4: white on the dark theme's light red was 2.46:1; the dark ink reads 7.0:1 (as on the action fill). */
+  --theme-danger-text: #1a1a24;
+  /* VITALS-ASSIST-4 (production judge 11 Dec: "dark tab badges are unreadable dark blobs"): dark ink on the light red
+     read 7:1 on paper but as a smudge at 16 px. Dark badges are a deeper red with a white label (4.90:1); the fill
+     still stands off the surface (3.52:1) and the canvas (3.81:1). */
+  --theme-badge: #c9403f;
+  --theme-badge-text: #ffffff;
   --theme-disabled-surface: #262631;
-  --theme-disabled-text: #747f91;
+  --theme-disabled-text: #80849a;
   --theme-shadow: 0 12px 32px rgb(0 0 0 / 28%);
   --theme-brand-2: #c084fc;
+}
+
+/* VITALS-DESIGN (19 Nov 2026): colour by meaning for the state of work, built only from the state colours above (no
+   new hex), the brand kit's "five tones" for Pulse:
+     done = finished (Done, Paid, Signed) · info = good to know (New, Doing) · action = needs you (Your turn, Due today,
+     To approve) · waiting = waiting on someone else (Sent, In review) · problem = something is wrong (Late, Failed).
+   --tone-x is the text ink, --tone-x-soft the chip fill (the ink on its soft), --tone-x-mark icons, rings and bars.
+   --tone-action (amber: why you must act) is not --theme-action (iris: the button you act with); the iris is never a
+   state. In light the ink keeps 85% of its colour and takes 15% of the text colour, so every ink reads at 4.5:1 or
+   more on its soft, the surface, the canvas and the subtle surface, in both themes (app/lib/design-tones.test.mjs). */
+:root,
+:root[data-theme="light"] {
+  --tone-done: color-mix(in srgb, var(--theme-success) 85%, var(--theme-text));
+  --tone-info: color-mix(in srgb, var(--theme-info) 85%, var(--theme-text));
+  --tone-action: color-mix(in srgb, var(--theme-warning) 85%, var(--theme-text));
+  --tone-problem: color-mix(in srgb, var(--theme-danger) 85%, var(--theme-text));
+}
+:root[data-theme="dark"] {
+  --tone-done: var(--theme-success);
+  --tone-info: var(--theme-info);
+  --tone-action: var(--theme-warning);
+  --tone-problem: var(--theme-danger);
+}
+:root {
+  --tone-waiting: var(--theme-text-muted);
+  --tone-done-soft: color-mix(in srgb, var(--theme-success) var(--ds-tint, 13%), var(--theme-surface));
+  --tone-info-soft: color-mix(in srgb, var(--theme-info) var(--ds-tint, 13%), var(--theme-surface));
+  --tone-action-soft: color-mix(in srgb, var(--theme-warning) var(--ds-tint, 13%), var(--theme-surface));
+  --tone-waiting-soft: var(--theme-surface-subtle);
+  --tone-problem-soft: color-mix(in srgb, var(--theme-danger) var(--ds-tint, 13%), var(--theme-surface));
+  --tone-done-mark: var(--theme-success);
+  --tone-info-mark: var(--theme-info);
+  --tone-action-mark: var(--theme-warning);
+  --tone-waiting-mark: var(--theme-text-muted);
+  --tone-problem-mark: var(--theme-danger);
 }
 
 * { box-sizing: border-box; }

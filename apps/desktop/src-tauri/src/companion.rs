@@ -1,5 +1,5 @@
-//! Pulse Companion connection: the person's device credential (kept in the OS credential store), token-only calls
-//! to the native gateway with single-flight refresh, browser pairing ("Sign in with your Pulse account") and the
+//! Vitals OS Companion connection: the person's device credential (kept in the OS credential store), token-only calls
+//! to the native gateway with single-flight refresh, browser pairing ("Sign in with your Vitals OS account") and the
 //! username/password fallback. Secrets never reach the web view; it only sees the day and plain error messages.
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ pub struct Tokens {
     pub person_name: String,
 }
 
-/// An error the panel can explain: offline, the outer Access gate, signed out, or Pulse's own message.
+/// An error the panel can explain: offline, the outer Access gate, signed out, or its own message.
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CallError {
@@ -32,11 +32,11 @@ pub struct CallError {
     pub signed_out: bool,
 }
 impl CallError {
-    fn offline() -> Self { Self { message: "You’re offline. Pulse will catch up when you’re back online.".into(), offline: true, ..Default::default() } }
-    fn gate() -> Self { Self { message: "Pulse’s front door is not open for apps yet. Your admin needs to allow app access; until then use Pulse in the browser.".into(), gate: true, ..Default::default() } }
+    fn offline() -> Self { Self { message: "You’re offline. Vitals OS will catch up when you’re back online.".into(), offline: true, ..Default::default() } }
+    fn gate() -> Self { Self { message: "Vitals OS does not let apps in yet. Your admin needs to allow app access; until then use Vitals OS in the browser.".into(), gate: true, ..Default::default() } }
     fn status(status: u16, message: &str) -> Self { Self { status, message: message.into(), ..Default::default() } }
-    fn signed_out() -> Self { Self { status: 401, message: "This computer was signed out of Pulse. Sign in again.".into(), signed_out: true, ..Default::default() } }
-    pub fn text(&self) -> String { serde_json::to_string(self).unwrap_or_else(|_| "{\"message\":\"Pulse request failed\"}".into()) }
+    fn signed_out() -> Self { Self { status: 401, message: "This computer was signed out of Vitals OS. Sign in again.".into(), signed_out: true, ..Default::default() } }
+    pub fn text(&self) -> String { serde_json::to_string(self).unwrap_or_else(|_| "{\"message\":\"Vitals OS request failed\"}".into()) }
 }
 
 struct TwoStep { base: String, challenge: String }
@@ -48,14 +48,14 @@ pub struct Companion {
     pairing: Mutex<Option<Pending>>,
     two_step: Mutex<Option<TwoStep>>,
     notice: Mutex<Option<&'static str>>,
-    /// The company's Pulse gateway, entered on first run or in Settings; there is no built-in default.
+    /// The company's Vitals OS gateway, entered on first run or in Settings; there is no built-in default.
     address: SavedAddress,
     /// The company named by the saved server (`native/about`), with the gateway it came from.
     company: Mutex<Option<(String, String)>>,
 }
 
 // The OS credential store keeps the device credential. Windows: Credential Manager, which survives updates.
-// macOS: the login Keychain through Apple's security tool, so every Pulse build (each update has a new code hash and,
+// macOS: the login Keychain through Apple's security tool, so every Vitals OS build (each update has a new code hash and,
 // without an Apple Team ID, its own Keychain partition) reads it without a prompt; see core mac_keychain. Older
 // builds' own items are read only with Keychain prompts disabled and moved over; if locked, the person signs in again.
 #[cfg(target_os = "macos")]
@@ -97,13 +97,13 @@ fn load_tokens() -> (Option<Tokens>, Option<&'static str>) {
 #[cfg(target_os = "macos")]
 fn save_tokens(t: &Tokens) -> Result<(), CallError> {
     pulse_desktop_core::mac_keychain::write(SERVICE, CURRENT, &serde_json::to_string(t).unwrap_or_default())
-        .map_err(|_| CallError::status(0, "This computer’s credential store refused to keep the Pulse sign-in"))
+        .map_err(|_| CallError::status(0, "This computer’s credential store refused to keep the Vitals OS sign-in"))
 }
 #[cfg(windows)]
 fn save_tokens(t: &Tokens) -> Result<(), CallError> {
     keyring::Entry::new(SERVICE, CURRENT)
         .and_then(|e| e.set_password(&serde_json::to_string(t).unwrap_or_default()))
-        .map_err(|_| CallError::status(0, "This computer’s credential store refused to keep the Pulse sign-in"))
+        .map_err(|_| CallError::status(0, "This computer’s credential store refused to keep the Vitals OS sign-in"))
 }
 #[cfg(any(windows, target_os = "macos"))]
 fn forget_tokens() {
@@ -187,27 +187,27 @@ fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| 
 
 pub fn platform() -> &'static str { if cfg!(target_os = "macos") { "macos" } else { "windows" } }
 
-/// "Pulse on DESKTOP-4KQ" / "Pulse on Asha’s MacBook": what the person sees in Settings → Devices.
+/// "Vitals OS on DESKTOP-4KQ" / "Vitals OS on Asha’s MacBook": what the person sees in Settings → Devices.
 pub fn device_name() -> String {
     #[cfg(target_os = "macos")]
     let host = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output().ok().and_then(|o| String::from_utf8(o.stdout).ok());
     #[cfg(not(target_os = "macos"))]
     let host = std::env::var("COMPUTERNAME").ok().or_else(|| std::env::var("HOSTNAME").ok());
     let host: String = host.unwrap_or_default().trim().chars().filter(|c| !c.is_control()).take(60).collect();
-    if host.is_empty() { format!("Pulse for {}", if cfg!(target_os = "macos") { "Mac" } else { "Windows" }) } else { format!("Pulse on {host}") }
+    if host.is_empty() { format!("Vitals OS for {}", if cfg!(target_os = "macos") { "Mac" } else { "Windows" }) } else { format!("Vitals OS on {host}") }
 }
 
-/// Only the secure Pulse address (or a local test server) is accepted.
+/// Only the secure Vitals OS address (or a local test server) is accepted.
 pub fn check_base(base: &str) -> Result<String, CallError> {
-    let url = url::Url::parse(base).map_err(|_| CallError::status(0, &format!("Use the Pulse address, e.g. {}", server::EXAMPLE)))?;
+    let url = url::Url::parse(base).map_err(|_| CallError::status(0, &format!("Use the Vitals OS address, e.g. {}", server::EXAMPLE)))?;
     let local = url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1") | Some("localhost"));
     if (url.scheme() != "https" && !local) || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
-        return Err(CallError::status(0, "Use the secure Pulse address (https://…)"));
+        return Err(CallError::status(0, "Use the secure Vitals OS address (https://…)"));
     }
     Ok(base.trim_end_matches('/').to_string())
 }
 
-/// The Pulse site that serves this gateway, for "Open Pulse" and pairing approval.
+/// The Vitals OS site that serves this gateway, for "Open Vitals OS" and pairing approval.
 pub fn site(base: &str) -> String {
     url::Url::parse(base).map(|u| u.origin().ascii_serialization()).unwrap_or_default()
 }
@@ -223,7 +223,7 @@ impl Companion {
         Self { client, tokens: DeferredCredentials::default(), refresh: Mutex::new(()), pairing: Mutex::new(None), two_step: Mutex::new(None), notice: Mutex::new(None), address: SavedAddress::default(), company: Mutex::new(None) }
     }
 
-    /// Reads the saved Pulse address before any window asks for the session.
+    /// Reads the saved Vitals OS address before any window asks for the session.
     pub fn open_address(&self, path: PathBuf) { self.address.open(path); }
 
     pub fn restore_saved_session(&self) {
@@ -240,8 +240,8 @@ impl Companion {
         }
     }
 
-    /// `base` and `site` are null until the person enters their Pulse address.
-    /// `company` is the name the server gave (null for an older Pulse); `awaitingAdmin` is a pairing that waits for the
+    /// `base` and `site` are null until the person enters their Vitals OS address.
+    /// `company` is the name the server gave (null for an older Vitals OS); `awaitingAdmin` is a pairing that waits for the
     /// company's admin (its code and the server's poll interval; never its secret).
     pub fn session(&self) -> Value {
         let saved = self.address.get();
@@ -256,8 +256,8 @@ impl Companion {
             }
         }
     }
-    /// "Join <company>'s Pulse?": asks the saved server for its company name (once it is known, no further call). An
-    /// older Pulse without `native/about`, or no answer, leaves it unknown and the panel shows the site's host.
+    /// "Join <company> on Vitals OS?": asks the saved server for its company name (once it is known, no further call). An
+    /// older Vitals OS without `native/about`, or no answer, leaves it unknown and the panel shows the site's host.
     pub fn about(&self) -> Value {
         if let Some(base) = self.base() {
             if self.company.lock().unwrap().as_ref().is_none_or(|(from, _)| *from != base) {
@@ -277,10 +277,10 @@ impl Companion {
     /// The signed-in gateway, else the saved address; none before first run.
     pub fn base(&self) -> Option<String> { self.tokens.lock().unwrap().as_ref().map(|t| t.base.clone()).or_else(|| self.address.get()) }
 
-    /// "Your Pulse address": checked with the signed-out probe, then saved. On another server, `leave` signs this
+    /// "Your Vitals OS address": checked with the signed-out probe, then saved. On another server, `leave` signs this
     /// computer out and drops the old server's queued work before the new address is kept.
     pub fn set_address(&self, input: &str, leave: impl FnOnce()) -> Result<Value, CallError> {
-        if self.tokens.is_restoring() { return Err(CallError::status(0, "Pulse is still opening your saved sign-in. Try again in a moment.")); }
+        if self.tokens.is_restoring() { return Err(CallError::status(0, "Vitals OS is still opening your saved sign-in. Try again in a moment.")); }
         let gateway = server::probe(&self.client, input).map_err(|e| CallError::status(0, &e.message()))?;
         let signed_in = self.tokens.lock().unwrap().as_ref().map(|t| t.base.clone());
         if self.address.switch(&gateway, signed_in.as_deref(), leave).map_err(|e| CallError::status(0, &e))? {
@@ -292,7 +292,7 @@ impl Companion {
     /// Sign-in only goes to the saved, probed address.
     fn saved_base(&self, base: &str) -> Result<String, CallError> {
         let base = check_base(base)?;
-        if self.address.get().as_deref() != Some(base.as_str()) { return Err(CallError::status(0, "Enter your Pulse address first")); }
+        if self.address.get().as_deref() != Some(base.as_str()) { return Err(CallError::status(0, "Enter your Vitals OS address first")); }
         Ok(base)
     }
 
@@ -306,12 +306,12 @@ impl Companion {
         let status = resp.status().as_u16();
         if (300..400).contains(&status) { return Err(CallError::gate()); }
         let json_reply = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("json"));
-        if !json_reply { return Err(if status >= 500 { CallError::status(status, "Pulse is not answering right now") } else { CallError::gate() }); }
-        let value: Value = resp.json().map_err(|_| CallError::status(status, "Pulse sent an unreadable answer"))?;
+        if !json_reply { return Err(if status >= 500 { CallError::status(status, "Vitals OS is not answering right now") } else { CallError::gate() }); }
+        let value: Value = resp.json().map_err(|_| CallError::status(status, "Vitals OS sent an unreadable answer"))?;
         Ok((status, value))
     }
     fn fail(status: u16, data: &Value) -> CallError {
-        CallError::status(status, data["error"].as_str().unwrap_or("Pulse refused this request"))
+        CallError::status(status, data["error"].as_str().unwrap_or("Vitals OS refused this request"))
     }
 
     /// A call with this computer's device credential; one refresh on 401, shared by concurrent callers.
@@ -365,7 +365,7 @@ impl Companion {
         Ok(self.session())
     }
     fn changed_session(&self) -> CallError {
-        if self.tokens.lock().unwrap().is_some() {CallError::status(409,"Your Pulse sign-in changed. Try again.")} else {CallError::signed_out()}
+        if self.tokens.lock().unwrap().is_some() {CallError::status(409,"Your Vitals OS sign-in changed. Try again.")} else {CallError::signed_out()}
     }
     fn clear_device(&self, device: &str) {
         let mut live=self.tokens.lock().unwrap();
@@ -378,12 +378,12 @@ impl Companion {
         *live = None;
     }
 
-    /// Browser sign-in, step 1: a short code the person approves on the Pulse site.
+    /// Browser sign-in, step 1: a short code the person approves on the Vitals OS site.
     pub fn pair_start(&self, base: &str) -> Result<Value, CallError> {
         let base = self.saved_base(base)?;
         let (status, data) = self.send(&base, "native/pair/start", Some(&json!({"platform": platform(), "name": device_name()})), None, None)?;
         if status != 200 { return Err(Self::fail(status, &data)); }
-        let (Some(pair_id), Some(poll_secret), Some(code)) = (data["pairId"].as_str(), data["pollSecret"].as_str(), data["code"].as_str()) else { return Err(CallError::status(status, "Pulse could not start the sign-in")); };
+        let (Some(pair_id), Some(poll_secret), Some(code)) = (data["pairId"].as_str(), data["pollSecret"].as_str(), data["code"].as_str()) else { return Err(CallError::status(status, "Vitals OS could not start the sign-in")); };
         let interval = data["interval"].as_u64().unwrap_or(3).clamp(2, 60);
         if let Some(old) = self.pairing.lock().unwrap().replace(Pending { base: base.clone(), pair_id: pair_id.into(), poll_secret: poll_secret.into(), code: code.into(), interval, until: None }) {
             if old.until.is_some() { keep_pairing(None); }
@@ -414,7 +414,7 @@ impl Companion {
         }
         let tokens = Tokens { base: p.base, access_token: data["accessToken"].as_str().unwrap_or_default().into(), refresh_token: data["refreshToken"].as_str().unwrap_or_default().into(),
             device_id: data["deviceId"].as_str().unwrap_or_default().into(), person_name: data["person"]["name"].as_str().unwrap_or_default().into() };
-        if tokens.access_token.len() != 43 || tokens.refresh_token.len() != 43 { return Err(CallError::status(status, "Pulse sent an incomplete sign-in")); }
+        if tokens.access_token.len() != 43 || tokens.refresh_token.len() != 43 { return Err(CallError::status(status, "Vitals OS sent an incomplete sign-in")); }
         let session = self.store(tokens)?;
         Ok(json!({"status": "approved", "session": session}))
     }
@@ -429,7 +429,7 @@ impl Companion {
         if p.until.is_some() { keep_pairing(None); }
     }
 
-    /// Fallback for people with a Pulse username and password.
+    /// Fallback for people with a Vitals OS username and password.
     pub fn password(&self, base: &str, username: &str, password: &str) -> Result<Value, CallError> {
         let base = self.saved_base(base)?;
         let (status, data) = self.send(&base, "auth/sign-in", Some(&json!({"username": username, "password": password})), None, None)?;
@@ -447,8 +447,8 @@ impl Companion {
         self.enrol(&base, &data)
     }
     fn enrol(&self, base: &str, signed_in: &Value) -> Result<Value, CallError> {
-        if signed_in["mustChange"] == true { return Err(CallError::status(403, "Choose your own password on the Pulse site first, then sign in here.")); }
-        let session = signed_in["token"].as_str().ok_or_else(|| CallError::status(0, "Pulse did not start a session"))?.to_string();
+        if signed_in["mustChange"] == true { return Err(CallError::status(403, "Choose your own password on the Vitals OS site first, then sign in here.")); }
+        let session = signed_in["token"].as_str().ok_or_else(|| CallError::status(0, "Vitals OS did not start a session"))?.to_string();
         let (status, me) = self.send(base, "me", None, None, Some(&session))?;
         if status != 200 { return Err(Self::fail(status, &me)); }
         let (status, device) = self.send(base, "devices", Some(&json!({"name": device_name(), "platform": platform()})), None, Some(&session))?;
@@ -487,7 +487,7 @@ mod tests {
     #[test]
     fn errors_serialise_for_the_panel() {
         let e = CallError::gate().text();
-        assert!(e.contains("\"gate\":true") && e.contains("front door"));
+        assert!(e.contains("\"gate\":true") && e.contains("does not let apps in yet"));
         assert!(CallError::offline().text().contains("\"offline\":true"));
         assert!(CallError::signed_out().text().contains("\"signedOut\":true"));
     }
@@ -517,6 +517,6 @@ mod tests {
     #[test]
     fn device_names_are_readable() {
         let n = device_name();
-        assert!(n.starts_with("Pulse ") && n.len() <= 80);
+        assert!(n.starts_with("Vitals OS ") && n.len() <= 80);
     }
 }

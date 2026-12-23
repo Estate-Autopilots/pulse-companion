@@ -23,7 +23,7 @@ impl<T> DeferredCredentials<T> {
 pub enum Lookup<T> { Found(T), Missing, Unreadable }
 
 /// The calm message when macOS keeps an older build's saved sign-in locked: sign in again, never a prompt loop.
-pub const SIGN_IN_AGAIN: &str = "Pulse was updated and macOS keeps your earlier sign-in locked to the old version. Sign in again once: your settings and saved work are kept, and later updates keep you signed in.";
+pub const SIGN_IN_AGAIN: &str = "Vitals OS was updated and macOS keeps your earlier sign-in locked to the old version. Sign in again once: your settings and saved work are kept, and later updates keep you signed in.";
 
 /// Which saved sign-in to use after an update. The current entry (written by the stable signing identity) wins;
 /// a readable entry from an earlier build is moved to the current entry; an unreadable one asks for a fresh

@@ -22,7 +22,7 @@ fn issue(app:&AppHandle,message:Option<String>){*app.state::<Pings>().issue.lock
 
 /// What the person sees on a ping: the kind of update, never message text (lock screens show it).
 pub fn ping_text(kind:&str)->&'static str{
- match kind{"chat"=>"New message in a conversation","mention"=>"You were mentioned","reply"=>"New reply in a thread","approval"=>"A request needs your decision","decision"=>"Your request was decided","policy"=>"A policy was updated","holiday"=>"Holiday update","payroll"=>"Salary credited","task"=>"New task for you","attendance"=>"Check in, break or check out: one tap","profile"=>"Finish your Pulse profile",_=>"A new work update is ready"}
+ match kind{"chat"=>"New message in a conversation","mention"=>"You were mentioned","reply"=>"New reply in a thread","approval"=>"A request needs your decision","decision"=>"Your request was decided","policy"=>"A policy was updated","holiday"=>"Holiday update","payroll"=>"Salary credited","task"=>"New task for you","attendance"=>"Check in, break or check out: one tap","profile"=>"Finish your Vitals OS profile",_=>"A new work update is ready"}
 }
 
 #[tauri::command]
@@ -40,9 +40,9 @@ pub async fn companion_ping_fix(app:AppHandle)->Result<Value,String>{
  register_aumid();
  match permission(){
   Ok(())=>{issue(&app,None);
-   // The first toast also adds Pulse to Windows' notification settings list.
+   // The first toast also adds Vitals OS to Windows' notification settings list.
    #[cfg(windows)]
-   { let _=tauri_winrt_notification::Toast::new(AUMID).title("Pulse").text1("Pings are on. Work updates will appear here.").show(); }
+   { let _=tauri_winrt_notification::Toast::new(AUMID).title("Vitals OS").text1("Pings are on. Work updates will appear here.").show(); }
    Ok(json!({"ok":true}))}
   Err(problem)=>{
    #[cfg(target_os="macos")]
@@ -56,7 +56,7 @@ pub async fn companion_ping_fix(app:AppHandle)->Result<Value,String>{
 /// Kept for older panels: same as Fix.
 #[tauri::command]
 pub async fn companion_ping_enable(app:AppHandle)->Result<(),String>{
- let r=companion_ping_fix(app).await?;if r["ok"]==true{Ok(())}else{Err(r["message"].as_str().unwrap_or("Notifications are off for Pulse").to_string())}
+ let r=companion_ping_fix(app).await?;if r["ok"]==true{Ok(())}else{Err(r["message"].as_str().unwrap_or("Notifications are off for Vitals OS").to_string())}
 }
 
 /// Ok unless the OS clearly says pings are blocked. "Cannot tell yet" is not an error: Windows only lists an
@@ -66,7 +66,7 @@ pub fn permission()->Result<(),String>{
  {
   if let Ok(settings)=mac_usernotifications::blocking::get_notification_settings(){
    match settings.authorization_status{
-    mac_usernotifications::AuthorizationStatus::Denied=>return Err("Pings are turned off for Pulse in macOS. Press Fix, then allow Pulse in Notifications.".into()),
+    mac_usernotifications::AuthorizationStatus::Denied=>return Err("Pings are turned off for Vitals OS in macOS. Press Fix, then allow Vitals OS in Notifications.".into()),
     mac_usernotifications::AuthorizationStatus::NotDetermined=>return Err("Turn on pings so new messages and approvals reach you on this Mac.".into()),
     _=>{}
    }
@@ -77,9 +77,9 @@ pub fn permission()->Result<(),String>{
   use windows::{core::HSTRING,UI::Notifications::{ToastNotificationManager,NotificationSetting}};
   if let Ok(notifier)=ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)){
    match notifier.Setting(){
-    Ok(NotificationSetting::DisabledForApplication)=>return Err("Pings are turned off for Pulse in Windows. Press Fix, then turn Pulse on in Notifications.".into()),
+    Ok(NotificationSetting::DisabledForApplication)=>return Err("Pings are turned off for Vitals OS in Windows. Press Fix, then turn Vitals OS on in Notifications.".into()),
     Ok(NotificationSetting::DisabledForUser)=>return Err("Windows notifications are turned off. Press Fix, then turn Notifications on.".into()),
-    Ok(NotificationSetting::DisabledByGroupPolicy)|Ok(NotificationSetting::DisabledByManifest)=>return Err("Your computer’s policy blocks notifications. Ask IT to allow Pulse.".into()),
+    Ok(NotificationSetting::DisabledByGroupPolicy)|Ok(NotificationSetting::DisabledByManifest)=>return Err("Your computer’s policy blocks notifications. Ask IT to allow Vitals OS.".into()),
     _=>{}
    }
   }
@@ -87,15 +87,15 @@ pub fn permission()->Result<(),String>{
  Ok(())
 }
 
-/// Registers Pulse's toast identity for this Windows user (no admin rights): display name and icon, so toasts
-/// say "Pulse" with the Pulse icon on per-user installs too.
+/// Registers Vitals OS's toast identity for this Windows user (no admin rights): display name and icon, so toasts
+/// say "Vitals OS" with the Vitals OS icon on per-user installs too.
 #[cfg(windows)]
 pub fn register_aumid(){
  use std::os::windows::process::CommandExt;
  let icon=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).map(|d|d.join("com.pulse.work").join("toast-icon.png"));
  if let Some(icon)=&icon{if let Some(dir)=icon.parent(){let _=std::fs::create_dir_all(dir);}let _=std::fs::write(icon,include_bytes!("../icons/128x128.png"));}
  let key=format!("HKCU\\Software\\Classes\\AppUserModelId\\{AUMID}");
- let mut values=vec![("DisplayName".to_string(),"Pulse".to_string()),("IconBackgroundColor".to_string(),"FF5B45D6".to_string())];
+ let mut values=vec![("DisplayName".to_string(),"Vitals OS".to_string()),("IconBackgroundColor".to_string(),"FF231F6E".to_string())];
  if let Some(icon)=icon{values.push(("IconUri".into(),icon.to_string_lossy().to_string()));}
  for (name,value) in values{
   // CREATE_NO_WINDOW: no console flashes on screen.
@@ -119,7 +119,7 @@ fn clicked(app:AppHandle,device:String,row:Value){
      if !data["rows"].as_array().is_some_and(|rows|rows.iter().any(|n|n["id"]==row["id"])){return;}
      // Attendance questions ("Check in?", reminders) open the quick panel, where the answer is one click.
      if row["kind"].as_str()==Some("attendance"){show_panel(&app);let _=app.state::<Companion>().request("companion/read",Some(json!({"id":row["id"]})));return;}
-     // Requests, policies and other pages open where they live, in the Pulse window.
+     // Requests, policies and other pages open where they live, in the Vitals OS window.
      if let Some(href)=row["href"].as_str().and_then(crate::appwin::safe_path){crate::appwin::open(&app,Some(href));let _=app.state::<Companion>().request("companion/read",Some(json!({"id":row["id"]})));return;}
     }
     show_panel(&app);
@@ -137,9 +137,9 @@ fn send(app:&AppHandle,device:&str,row:&Value)->Result<(),String>{
  {
   use tauri_winrt_notification::{Toast,Sound};
   let handle=app.clone();let device=device.to_owned();let row=row.clone();
-  Toast::new(AUMID).title("Pulse").text1(text).sound(Some(Sound::Default))
+  Toast::new(AUMID).title("Vitals OS").text1(text).sound(Some(Sound::Default))
    .on_activated(move |_|{clicked(handle.clone(),device.clone(),row.clone());Ok(())})
-   .show().map_err(|_|"Windows could not show a Pulse ping. Press Fix to check Notifications.".to_string())?;
+   .show().map_err(|_|"Windows could not show a Vitals OS ping. Press Fix to check Notifications.".to_string())?;
  }
  #[cfg(target_os="macos")]
  {
@@ -147,11 +147,11 @@ fn send(app:&AppHandle,device:&str,row:&Value)->Result<(),String>{
   // Awaiting response uses an async task, not a thread per ping. AppKit owns the main run loop.
   tauri::async_runtime::spawn(async move{
    if !same_device(&handle,&device){return;}
-   let result=mac_usernotifications::Notification::new().title("Pulse").message(text).sound(mac_usernotifications::sound::DEFAULT)
+   let result=mac_usernotifications::Notification::new().title("Vitals OS").message(text).sound(mac_usernotifications::sound::DEFAULT)
      .timeout(Duration::from_secs(86400)).send().await;
    match result{
     Ok(notification)=>{if let Ok(response)=notification.response().await{if response.is_default_action(){clicked(handle,device,row);}}}
-    Err(_)=>issue(&handle,Some("macOS could not show a Pulse ping. Press Fix to check Notifications.".into())),
+    Err(_)=>issue(&handle,Some("macOS could not show a Vitals OS ping. Press Fix to check Notifications.".into())),
    }
   });
  }
@@ -191,14 +191,14 @@ pub fn start(app:AppHandle){
       snapshot["nativeDeviceId"]=json!(device);
       *app.state::<Pings>().snapshot.lock().unwrap()=snapshot;
       if let Some(path)=&path{if let Ok(bytes)=serde_json::to_vec(&receipt){let temporary=path.with_extension("tmp");if std::fs::write(&temporary,bytes).is_ok(){let _=std::fs::rename(temporary,path);}}}
-      crate::set_tray(app.clone(),String::new(),"neutral".into(),"Pulse".into());
+      crate::set_tray(app.clone(),String::new(),"neutral".into(),"Vitals OS".into());
      }
     }
     Err(error)=>{if same_device(&app,&device){status(&app,Some(error.message));}},
    }
   }else{
    *app.state::<Pings>().snapshot.lock().unwrap()=Value::Null;
-   crate::set_tray(app.clone(),String::new(),"neutral".into(),"Pulse".into());
+   crate::set_tray(app.clone(),String::new(),"neutral".into(),"Vitals OS".into());
    receipt=Receipt::default();if let Some(path)=&path{let _=std::fs::write(path,b"{}");}
   }
   std::thread::sleep(Duration::from_secs(3));
@@ -221,7 +221,7 @@ pub fn badge_icon(icon:tauri::image::Image<'_>,count:u64)->tauri::image::Image<'
  draw_digits(&mut rgba,w,h,&text,start+scale,scale,scale);
  tauri::image::Image::new_owned(rgba,w,h)
 }
-/// The taskbar overlay on the Pulse window: a red disc with the unread count ("9+" above nine).
+/// The taskbar overlay on the Vitals OS window: a red disc with the unread count ("9+" above nine).
 #[cfg(windows)]
 pub fn overlay_icon(count:u64)->tauri::image::Image<'static>{
  let (w,h)=(32u32,32u32);let mut rgba=vec![0u8;(w*h*4) as usize];

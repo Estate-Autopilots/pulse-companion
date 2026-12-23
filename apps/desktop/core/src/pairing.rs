@@ -7,7 +7,7 @@ use serde_json::Value;
 /// How long a pairing waits for the company's admin after the person's own approval.
 pub const ADMIN_WAIT_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// The company name from `native/about`; none from an older Pulse (no such call) or any other answer, so the app shows
+/// The company name from `native/about`; none from an older Vitals OS (no such call) or any other answer, so the app shows
 /// the site's host instead.
 pub fn company(status: u16, about: &Value) -> Option<String> {
     if status != 200 || about["product"] != "Pulse" { return None; }
@@ -21,7 +21,7 @@ pub fn company(status: u16, about: &Value) -> Option<String> {
 #[serde(rename_all = "camelCase")]
 pub struct Pending { pub base: String, pub pair_id: String, pub poll_secret: String, pub code: String, pub interval: u64, pub until: Option<u64> }
 impl Pending {
-    /// A saved wait is resumed after a restart only for the same Pulse address and within the admin's day.
+    /// A saved wait is resumed after a restart only for the same Vitals OS address and within the admin's day.
     pub fn resumable(&self, address: Option<&str>, now_ms: u64) -> bool {
         address == Some(self.base.as_str()) && self.until.is_some_and(|until| now_ms < until)
     }

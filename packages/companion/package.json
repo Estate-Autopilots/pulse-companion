@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Pulse Companion core shared by the web widget, desktop panel, Chrome popup and phone app: check-in view model, reminders, presence decisions, offline queue, gateway client and the Pip mascot.",
+  "description": "Vitals OS Companion core shared by the web widget, desktop panel, Chrome popup and phone app: check-in view model, reminders, presence decisions, offline queue, gateway client, the Jod mark and the Pip mascot of the website.",
   "exports": {
     ".": {
       "types": "./src/index.d.ts",

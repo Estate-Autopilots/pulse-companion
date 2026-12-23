@@ -130,7 +130,7 @@ fn key() -> Result<[u8; 32], String> {
         }
     };
     let decode = |s: &str| -> Option<[u8; 32]> { STANDARD.decode(s).ok()?.try_into().ok() };
-    // macOS: the current key is kept through Apple's security tool (readable by every Pulse build, see mac_keychain);
+    // macOS: the current key is kept through Apple's security tool (readable by every Vitals OS build, see mac_keychain);
     // Windows: Credential Manager, which already survives updates.
     #[cfg(target_os = "macos")]
     let (current, store) = (crate::mac_keychain::read("com.pulse.work", "tracker-key-v3"), |k: &str| crate::mac_keychain::write("com.pulse.work", "tracker-key-v3", k));
@@ -258,10 +258,10 @@ impl Tracker {
         Ok(())
     }
     pub fn set_delegate(&self, delegate: Delegate) { *self.delegate.lock().unwrap() = Some(delegate); }
-    /// Work activity on (purposes) or off (none) for this computer's existing Pulse pairing: no second sign-in,
+    /// Work activity on (purposes) or off (none) for this computer's existing Vitals OS pairing: no second sign-in,
     /// no separate device and no tracker credential in the OS store.
     pub fn configure_delegated(&self, device_id: &str, purposes: Vec<String>) -> Result<(), String> {
-        if device_id.is_empty() { return Err("Sign in to Pulse on this computer first".into()); }
+        if device_id.is_empty() { return Err("Sign in to Vitals OS on this computer first".into()); }
         let current = self.runtime.lock().unwrap().store.settings.clone();
         let break_tools = if current.api == DELEGATED { current.break_tools } else { vec![] };
         self.configure(Settings { api: DELEGATED.into(), session: DELEGATED.into(), device_id: device_id.into(), purposes, work_start: 9, work_end: 19, break_tools, ..Default::default() })
@@ -308,24 +308,24 @@ impl Tracker {
         let me = self.call(&s, "me", None)?;
         if me["mustChange"] == true {
             return Err(
-                "Change your issued password in Pulse before enrolling this tracker".into(),
+                "Change your issued password in Vitals OS before enrolling this tracker".into(),
             );
         }
         s.person_id = me["person"]
             .as_str()
             .ok_or("Individual sign-in required")?
             .into();
-        s.person_name = me["name"].as_str().unwrap_or("Pulse account").into();
+        s.person_name = me["name"].as_str().unwrap_or("Vitals OS account").into();
         let devices = self.call(&s, "devices", None)?;
         if !devices["devices"].as_array().is_some_and(|d| {
             d.iter()
                 .any(|x| x["id"] == s.device_id && x["revokedAt"].is_null())
         }) {
-            if delegated { return Err("This computer’s Pulse sign-in was removed. Sign in again, then turn this on.".into()); }
+            if delegated { return Err("This computer’s Vitals OS sign-in was removed. Sign in again, then turn this on.".into()); }
             s.device_id.clear();
         }
         if s.device_id.is_empty() {
-            let d=self.call(&s,"devices",Some(json!({"name":"Pulse desktop","platform":if cfg!(windows){"windows"}else{"macos"}})))?;
+            let d=self.call(&s,"devices",Some(json!({"name":"Vitals OS desktop","platform":if cfg!(windows){"windows"}else{"macos"}})))?;
             s.device_id = d["id"].as_str().ok_or("Device enrollment failed")?.into();
         }
         if let Some(pr)=&s.project_id {let policy=self.call(&s,&format!("delivery?project={pr}"),None)?;if policy["project"]["id"]!=*pr{return Err("Confirm an authorized project locally".into());}}
@@ -386,7 +386,7 @@ impl Tracker {
     }
     fn call(&self, s: &Settings, path: &str, body: Option<Value>) -> Result<Value, String> {
         if s.api == DELEGATED {
-            let delegate = self.delegate.lock().unwrap().clone().ok_or("Sign in to Pulse on this computer first")?;
+            let delegate = self.delegate.lock().unwrap().clone().ok_or("Sign in to Vitals OS on this computer first")?;
             return delegate(path, body);
         }
         let request=|settings:&Settings| {
@@ -410,7 +410,7 @@ impl Tracker {
             response=request(&current)?;
         }
         let status=response.status();let d:Value=response.json().map_err(|_|"Native API unavailable or requires outer-gate admission")?;
-        if !status.is_success(){return Err(d["error"].as_str().unwrap_or("Pulse refused this request").into());}Ok(d)
+        if !status.is_success(){return Err(d["error"].as_str().unwrap_or("Vitals OS refused this request").into());}Ok(d)
     }
     pub fn login(&self, api: String, username: String, password: String) -> Result<Value, String> {
         let url = url::Url::parse(&api).map_err(|_| "Invalid API address")?;
@@ -456,7 +456,7 @@ impl Tracker {
             // The device belongs to the companion's sign-in: withdraw consent only.
             if !s.device_id.is_empty() && self.call(&s, &format!("devices/{}/consent", s.device_id), Some(json!({"purposes":[]}))).is_err() {
                 let mut current = self.runtime.lock().unwrap();
-                if current.generation == generation { current.issue = Some("Work activity is off here. Pulse will confirm when you are back online.".into()); }
+                if current.generation == generation { current.issue = Some("Work activity is off here. Vitals OS will confirm when you are back online.".into()); }
             }
             return Ok(());
         }
@@ -472,7 +472,7 @@ impl Tracker {
             let mut current = self.runtime.lock().unwrap();
             if current.generation == generation {
                 current.issue = Some(
-                    "Signed out locally. Revoke this device in Pulse Settings when online.".into(),
+                    "Signed out locally. Revoke this device in Vitals OS Settings when online.".into(),
                 );
             }
         }

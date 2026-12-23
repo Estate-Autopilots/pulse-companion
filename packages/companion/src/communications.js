@@ -1,7 +1,6 @@
-// Inbox and conversations reuse Pulse's member-scoped routes. No second chat storage.
+// Inbox and conversations reuse Vitals OS's member-scoped routes. No second chat storage.
 // The shell is the companion's frame on every surface: who is signed in, a segmented Today / Inbox / Chats control
 // with unread pills, one actionable banner only when a ping cannot arrive, and a messenger-style Chats tab.
-import { pipSvg } from './pip.js';
 
 export function createFeed({call,load=()=>null,save=()=>{},acknowledge=async()=>{},onSnapshot=()=>{},onPing=()=>{},onError=()=>{}}){
  let session=null,cursor=null,page=null,busy=false,epoch=0,seen=new Set();
@@ -146,10 +145,10 @@ function pill(count, label) {
 export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},onEnablePings,onFixPings=onEnablePings,isVisible=()=>true,platform='desktop',tools=null,store=null}){
  const shell = element('section', undefined, 'pc-communications');
  shell.dataset.platform = platform;
- // Top bar: who is signed in and the host's tools (desktop: Pulse window, Settings, Hide).
+ // Top bar: who is signed in and the host's tools (desktop: Vitals OS window, Settings, Hide).
  const bar = element('header', undefined, 'pc-bar');
  const me = element('div', undefined, 'pc-me');
- const meAvatar = avatar('Pulse', { size: 'sm' }), name = element('strong', 'Pulse');
+ const meAvatar = avatar('Vitals OS', { size: 'sm' }), name = element('strong', 'Vitals OS');
  me.append(meAvatar, name);
  bar.append(me);
  const barTools = element('div', undefined, 'pc-bar-tools');
@@ -231,7 +230,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   const groups = inboxGroups(inbox);
   if (!groups.length) {
    const empty = element('div', undefined, 'pc-empty');
-   const pip = element('div', undefined, 'pc-empty-pip'); pip.innerHTML = pipSvg({ mood: 'done', size: 72, uid: 'inbox-empty' });
+   const pip = element('div', undefined, 'pc-empty-pip'); pip.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
    empty.append(pip, element('h3', 'All caught up', 'pc-empty-title'), element('p', 'Requests, mentions and updates for you land here.', 'pc-empty-text'));
    content.append(empty); return;
   }
@@ -346,7 +345,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   head.append(
    iconButton('back', 'Back to chats', () => { selected = null; draw(); }, 'pc-icon-btn pc-back'),
    avatar(ch?.name ?? 'Conversation', { group: !!ch && ch.kind !== 'direct', size: 'sm' }), title,
-   iconButton('open', 'Open in Pulse for files and threads', () => onOpen(selectedHref ?? `/chats?channel=${selected}`), 'pc-icon-btn'),
+   iconButton('open', 'Open in Vitals OS for files and threads', () => onOpen(selectedHref ?? `/chats?channel=${selected}`), 'pc-icon-btn'),
   );
   messagesHost = element('div', undefined, 'pc-messages'); messagesHost.setAttribute('role', 'log'); messagesHost.setAttribute('aria-label', 'Recent messages'); messagesHost.tabIndex = 0;
   const form = element('form', undefined, 'pc-composer');
@@ -417,7 +416,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
  return {todayHost:today,attach,refresh,status,pingIssue:showPingIssue,
   snapshot(state){
    if(person&&state.person?.id!==person.id){inbox=[];channels=[];selected=null;selectedHref=null;conversation=null;tab='today';}
-   person=state.person;viewer=person?.id??viewer;name.textContent=person?.name??'Pulse';meAvatar.textContent=initials(person?.name??'Pulse');meAvatar.style.setProperty('--pc-hue',String(hueOf(person?.name)));
+   person=state.person;viewer=person?.id??viewer;name.textContent=person?.name??'Vitals OS';meAvatar.textContent=initials(person?.name??'Vitals OS');meAvatar.style.setProperty('--pc-hue',String(hueOf(person?.name)));
    counts=state.counts??{};showCounts();
    if(state.suppression)status(state.suppression);void refresh();
   },
@@ -431,4 +430,4 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
 }
 
 /** Notification preferences as plain rows, for the desktop Settings sheet and the Chrome settings view. */
-export const PING_TYPES = { chat: ['Group and direct messages', 'New messages in conversations you belong to'], mention: ['Mentions', 'When someone @mentions you'], reply: ['Thread replies', 'Replies in threads you take part in'], approval: ['Approvals waiting', 'Requests that need your decision'], decision: ['Request decisions', 'When your leave or correction is decided'], policy: ['Policy updates', 'New or changed company policies'], holiday: ['Holidays', 'Upcoming holidays and changes'], payroll: ['Salary credited', 'When payroll is processed'], task: ['Task assignments', 'Work assigned to you'], update: ['Other updates', 'Anything else Pulse tells you'] };
+export const PING_TYPES = { chat: ['Group and direct messages', 'New messages in conversations you belong to'], mention: ['Mentions', 'When someone @mentions you'], reply: ['Thread replies', 'Replies in threads you take part in'], approval: ['Approvals waiting', 'Requests that need your decision'], decision: ['Request decisions', 'When your leave or correction is decided'], policy: ['Policy updates', 'New or changed company policies'], holiday: ['Holidays', 'Upcoming holidays and changes'], payroll: ['Salary credited', 'When payroll is processed'], task: ['Task assignments', 'Work assigned to you'], update: ['Other updates', 'Anything else Vitals OS tells you'] };

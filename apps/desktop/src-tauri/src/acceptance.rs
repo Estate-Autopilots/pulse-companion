@@ -3,7 +3,7 @@
 //!   --admission-acceptance        signed-out native admission at PULSE_ACCEPTANCE_ADDRESS (the app has no default)
 //!   --keychain-acceptance write   store a synthetic sign-in the way a real sign-in is stored
 //!   --keychain-acceptance read    read it back with Keychain prompts disabled (an update must not prompt)
-//!   --ping-acceptance             show one real OS notification through Pulse's registered identity
+//!   --ping-acceptance             show one real OS notification through Vitals OS's registered identity
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -46,14 +46,14 @@ pub fn run() -> bool {
 fn toast() -> Result<(), String> {
     #[cfg(windows)]
     {
-        tauri_winrt_notification::Toast::new(crate::pings::AUMID).title("Pulse").text1(crate::pings::ping_text("chat"))
+        tauri_winrt_notification::Toast::new(crate::pings::AUMID).title("Vitals OS").text1(crate::pings::ping_text("chat"))
             .sound(Some(tauri_winrt_notification::Sound::Default)).show().map_err(|e| e.to_string())
     }
     #[cfg(target_os = "macos")]
     {
         let status = mac_usernotifications::blocking::get_notification_settings().map(|s| format!("{:?}", s.authorization_status)).unwrap_or_else(|_| "unknown".into());
         let sent = tauri::async_runtime::block_on(async {
-            mac_usernotifications::Notification::new().title("Pulse").message(crate::pings::ping_text("chat")).send().await.map(|_| ()).map_err(|e| format!("{e:?}"))
+            mac_usernotifications::Notification::new().title("Vitals OS").message(crate::pings::ping_text("chat")).send().await.map(|_| ()).map_err(|e| format!("{e:?}"))
         });
         sent.map_err(|e| format!("{e} (authorization: {status})"))
     }

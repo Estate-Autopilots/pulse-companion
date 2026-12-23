@@ -7,7 +7,7 @@ startCompanion();
 // A worker restart never fills the timer gap from an earlier process.
 await chrome.storage.session.remove('last');
 const live=async s=>sameSession(s,await state());
-async function call(s,path,body){const r=await fetch(`${s.api}/${path}`,{method:body?'POST':'GET',headers:{'content-type':'application/json',authorization:'Bearer '+s.session},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});let d;try{d=await r.json();}catch{throw Error('Native API is unavailable or requires Access');}if(!r.ok)throw Error(d.error??'Pulse refused this request');return d;}
+async function call(s,path,body){const r=await fetch(`${s.api}/${path}`,{method:body?'POST':'GET',headers:{'content-type':'application/json',authorization:'Bearer '+s.session},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});let d;try{d=await r.json();}catch{throw Error('Native API is unavailable or requires Access');}if(!r.ok)throw Error(d.error??'Vitals OS refused this request');return d;}
 // The toolbar badge belongs to the companion (attendance); work-context state is shown on its own page.
 async function badge(){}
 let running=Promise.resolve();

@@ -71,7 +71,7 @@ test('a refresh finishing after local sign-out cannot restore a device credentia
   assert.equal(store.peek(), null);
 });
 
-test('the outer Access gate and offline are told apart from Pulse errors', async () => {
+test('the outer Access gate and offline are told apart from Vitals OS errors', async () => {
   const store = memoryStore({ accessToken: T('a'), refreshToken: T('r'), deviceId: 'd1' });
   const redirect = createClient({ base: 'https://pulse.example/api/native/v0', store, fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'https://x.cloudflareaccess.com/login' } }) });
   await assert.rejects(redirect.companion(), (e) => e.gate === true);
@@ -157,7 +157,7 @@ test('Pip without a stylesheet (phone app and Android widget) carries every colo
     assert.match(svg, /stop-color="#/);
     assert.ok(svg.length < 3500);
   }
-  assert.match(pipStaticSvg({ blink: true }), /M42 54q5.5 5 11 0/);
+  assert.match(pipStaticSvg({ blink: true }), /M45.4 66q4.4 4.5 8.8 0/);
 });
 
 test('a remembered device without an access credential rotates before its first call', async () => {

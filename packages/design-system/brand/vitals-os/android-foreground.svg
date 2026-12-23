@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <title>Vitals OS, Android adaptive icon: foreground layer (Jod)</title>
+  <!-- Canvas 108 x 108 dp. The 96 tile maps to the 72 dp square a launcher shows (x, y 18-90): scale 0.75, offset 18. Line y 34.875-41.625 (6.75 thick), running to both edges of the canvas. V outer x 30.375-60.375, drawn tip y 77.221. Dot r 6 at (72.75, 52.125). -->
+  <!-- Safe zone: the 66 dp circle (centre 54, 54; r 33). Clearance inside it: V top left 6.33, V top right 19.08, V tip 8.23, dot 8.16 dp. The line is meant to run off every mask. -->
+  <!-- Transparent ground. Pair with android-background.svg. Line, V and dot stay on this one layer so they move together. -->
+  <path id="jod" fill-rule="evenodd" fill="#F5F1E8" d="M0 34.875 L108 34.875 L108 41.625 L60.375 41.625 L46.42 76.514 A1.125 1.125 0 0 1 44.33 76.514 L30.375 41.625 L0 41.625 Z M39.375 41.625 L51.375 41.625 L46.071 54.884 A0.75 0.75 0 0 1 44.679 54.884 Z"/>
+  <circle id="dot" cx="72.75" cy="52.125" r="6" fill="#E2491F"/>
+</svg>

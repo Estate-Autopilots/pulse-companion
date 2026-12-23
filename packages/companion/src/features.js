@@ -1,5 +1,5 @@
 // Things people want from the companion, under the Today card: "Never marked late by mistake" (one tap asks for the
-// late mark to be removed when Pulse saw you at the office first), "Your day, written for you" (an automatic summary,
+// late mark to be removed when Vitals OS saw you at the office first), "Your day, written for you" (an automatic summary,
 // shared with your pod head in one tap) and the time wallet (leave, comp-off, next holiday, extra hours).
 // Everything comes from GET companion/wallet; nothing is shared without the person's tap.
 
@@ -37,11 +37,11 @@ export function mountFeatures(root, { call, onOpen = () => {} }) {
       card.append(element('h3', 'Never marked late by mistake', 'pc-feature-title'));
       if (late.pending || disputed) card.append(element('p', disputed ?? 'Your request to remove today’s late mark is waiting for a quick yes.', 'pc-feature-text'));
       else {
-        card.append(element('p', `Marked ${late.minutes} min late, but Pulse saw your ${late.device ?? 'device'} at ${late.office ?? 'the office'} from ${clock(late.arrivedAt)}.`, 'pc-feature-text'));
+        card.append(element('p', `Marked ${late.minutes} min late, but Vitals OS saw your ${late.device ?? 'device'} at ${late.office ?? 'the office'} from ${clock(late.arrivedAt)}.`, 'pc-feature-text'));
         const fix = element('button', 'Remove the late mark', 'pc-btn pc-primary pc-feature-btn'); fix.type = 'button';
         fix.addEventListener('click', async () => {
           if (busy) return; busy = true; fix.disabled = true;
-          try { await call('companion/late-dispute', {}); disputed = 'Sent with Pulse’s office evidence. Your pod head or HR only needs to approve it.'; }
+          try { await call('companion/late-dispute', {}); disputed = 'Sent with the office signal of your device. Your pod head or HR only needs to approve it.'; }
           catch (e) { disputed = e?.message ?? 'Could not send. Try again in a moment.'; }
           finally { busy = false; draw(state); }
         });

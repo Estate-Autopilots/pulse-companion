@@ -1,4 +1,4 @@
-// The toolbar popup: the same companion panel as the desktop app and the web widget. It only renders; every Pulse
+// The toolbar popup: the same companion panel as the desktop app and the web widget. It only renders; every Vitals OS
 // call goes through the background worker (companion-worker.js).
 import { applyLocal, deriveView, prefsWith } from './shared/index.js';
 import { UpdateController, parseManifest, newer } from './shared/updates.js';
@@ -9,19 +9,19 @@ import { icon, mountPanel, renderConnect } from './shared/panel.js';
 const root = document.getElementById('app');
 const ask = (msg) => new Promise((resolve, reject) => chrome.runtime.sendMessage({ companion: true, ...msg }, (r) => {
   if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
-  else if (!r?.ok) reject(Object.assign(new Error(r?.error?.message ?? 'Pulse did not answer'), r?.error ?? {}));
+  else if (!r?.ok) reject(Object.assign(new Error(r?.error?.message ?? 'Vitals OS did not answer'), r?.error ?? {}));
   else resolve(r.data);
 }));
 const state = { s: null, screen: 'day', busy: false, status: null, celebrate: false, mode: localStorage.getItem('pulse.mode'), connect: { phase: 'start' } };
 const communications=mountCommunications(root,{
   call:(path,body)=>ask({op:'communication',path,body}),
-  onOpen:(href)=>void chrome.tabs.create({url:new URL(href,new URL(state.s?.base??'https://pulse.estateautopilots.com').origin).href}),
+  onOpen:(href)=>void chrome.tabs.create({url:new URL(href,new URL(state.s?.base??'https://app.vitalsos.ai').origin).href}),
   onSwitch:()=>void ask({op:'signOut'}).then(load),platform:'chrome',
 });
 const panel = mountPanel(communications.todayHost, {
   onAction: (id) => void act(id),
   onMode: (m) => { state.mode = m; localStorage.setItem('pulse.mode', m); render(); },
-  onOpen: (href) => void chrome.tabs.create({ url: new URL(href, new URL(state.s?.base ?? 'https://pulse.estateautopilots.com').origin).href }),
+  onOpen: (href) => void chrome.tabs.create({ url: new URL(href, new URL(state.s?.base ?? 'https://app.vitalsos.ai').origin).href }),
   onTool: (t) => { if (t === 'settings') { state.screen = 'settings'; render(); } else window.close(); },
 });
 const now = () => Date.now() + (state.s?.day?.offset ?? 0);
@@ -38,16 +38,9 @@ function showUpdate() {
   const check = root.querySelector('[data-update-check]'); if (check) check.disabled = updates.running || !!state.s?.demo;
   const update = updates.offer(updateContext());
   const zip = update?.files.find(f => f.platform === 'chrome' && f.kind === 'zip');
-  if (zip) updateCard(state.screen === 'settings' ? root.firstElementChild : root, { update, showPip: state.s?.prefs?.mascot !== false, installLabel: 'Download update', hint: 'This is an unpacked extension. Unzip the download into your Pulse folder, then click Reload in chrome://extensions. Automatic installation starts after a Web Store listing is available.', onInstall: () => { if (updates.offer(updateContext())) void chrome.tabs.create({ url: zip.url }); }, onLater: () => { updates.later(); localStorage.setItem('pulse.updateLater', String(updates.laterUntil)); } });
+  if (zip) updateCard(state.screen === 'settings' ? root.firstElementChild : root, { update, showPip: state.s?.prefs?.mascot !== false, installLabel: 'Download update', hint: 'This is an unpacked extension. Unzip the download into your Vitals OS folder, then click Reload in chrome://extensions. Automatic installation starts after a Web Store listing is available.', onInstall: () => { if (updates.offer(updateContext())) void chrome.tabs.create({ url: zip.url }); }, onLater: () => { updates.later(); localStorage.setItem('pulse.updateLater', String(updates.laterUntil)); } });
 }
 
-function footer(text, button, onClick) {
-  const f = document.createElement('div'); f.className = 'extra';
-  f.append(Object.assign(document.createElement('span'), { textContent: text }));
-  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: button });
-  b.addEventListener('click', onClick); f.append(b);
-  root.append(f);
-}
 function render() {
   const s = state.s;
   const prefs = s?.prefs ?? prefsWith({});
@@ -63,7 +56,6 @@ function render() {
       onCancel: () => void ask({ op: 'cancelPair' }).then(load),
       onDemo: () => void ask({ op: 'demo', on: true }).then(load),
     });
-    footer('Work-context features stay off unless you turn them on.', 'Optional', () => void chrome.tabs.create({ url: chrome.runtime.getURL('context.html') }));
     return;
   }
   const p = s.day?.payload ?? null;
@@ -79,7 +71,7 @@ function render() {
   showUpdate();
 }
 function renderSettings(prefs) {
-  const wrap = document.createElement('section'); wrap.className = 'settings'; wrap.setAttribute('aria-label', 'Pulse settings');
+  const wrap = document.createElement('section'); wrap.className = 'settings'; wrap.setAttribute('aria-label', 'Vitals OS settings');
   const head = document.createElement('header');
   head.append(Object.assign(document.createElement('h2'), { textContent: 'Settings' }));
   const back = Object.assign(document.createElement('button'), { type: 'button', className: 'pc-tool' }); back.setAttribute('aria-label', 'Back'); back.innerHTML = icon('close');
@@ -103,16 +95,9 @@ function renderSettings(prefs) {
   toggle('Check in when my shift starts', 'checkIn');
   toggle(`Back from a break (after ${prefs.breakMinutes} min)`, 'breakBack');
   toggle('Check out when my shift ends', 'checkOut');
-  h('Look');
-  toggle('Show Pip, the Pulse bot', 'mascot');
-  h('Work context (optional)');
-  wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Counting time on company-mapped work sites is off unless you connect it and accept the published notice. It never reads page contents.' }));
-  const ctx = Object.assign(document.createElement('button'), { type: 'button', className: 'pc-link', textContent: 'Open work-context settings ↗' });
-  ctx.addEventListener('click', () => void chrome.tabs.create({ url: chrome.runtime.getURL('context.html') }));
-  wrap.append(ctx);
   h('Account');
   if (state.s?.signedIn && !state.s.demo) {
-    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'This browser is signed in as one Pulse device. Sign it out here, in Settings → Devices or in Account / Security.' }));
+    wrap.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'This browser is signed in as one device. Sign it out here, in Settings → Devices or in Account / Security.' }));
     const out = Object.assign(document.createElement('button'), { type: 'button', className: 'pc-btn', textContent: 'Sign out of this browser' });
     out.addEventListener('click', () => void ask({ op: 'signOut' }).then(() => { state.screen = 'day'; return load(); }));
     wrap.append(out);
@@ -123,11 +108,11 @@ function renderSettings(prefs) {
   }
   if (state.developer && !state.s?.signedIn) {
     const label = Object.assign(document.createElement('label'), {className:'pc-field', textContent:'Developer server'});
-    const input = Object.assign(document.createElement('input'), {type:'url', value:state.s?.base || 'https://pulse.estateautopilots.com/api/native/v0'});
+    const input = Object.assign(document.createElement('input'), {type:'url', value:state.s?.base || 'https://app.vitalsos.ai/api/native/v0'});
     input.addEventListener('change', async () => { const origin = new URL(input.value).origin; if (await chrome.permissions.request({origins:[origin+'/*']})) { await ask({op:'base',base:input.value}); await load(); } });
     label.append(input); wrap.append(label);
   }
-  const version = Object.assign(document.createElement('p'), { className: 'muted', textContent: `Pulse for Chrome ${chrome.runtime.getManifest().version}` });
+  const version = Object.assign(document.createElement('p'), { className: 'muted', textContent: `Vitals OS for Chrome ${chrome.runtime.getManifest().version}` });
   let taps=0; version.addEventListener('click', () => { if (++taps===7) { state.developer=true; renderSettings(prefs); } });
   wrap.append(version);
   root.replaceChildren(wrap);
@@ -141,7 +126,7 @@ async function load(force = false) {
   void updates.poll(updateContext());
 }
 async function pair_() {
-  state.connect = { phase: 'start', busy: true, message: 'Opening Pulse in a new tab…' }; render();
+  state.connect = { phase: 'start', busy: true, message: 'Opening Vitals OS in a new tab…' }; render();
   try { await ask({ op: 'pair' }); await load(); }
   catch (e) { state.connect = { phase: e.gate ? 'gate' : 'error', message: e.message }; render(); }
 }

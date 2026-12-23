@@ -1,4 +1,4 @@
-// @pulse/companion: the shared core of every Pulse Companion surface (web widget, desktop panel, Chrome popup, phone).
+// @pulse/companion: the shared core of every Vitals OS Companion surface (web widget, desktop panel, Chrome popup, phone).
 export * from './time.js';
 export * from './view.js';
 export * from './reminders.js';

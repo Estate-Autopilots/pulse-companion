@@ -1,1 +1,1 @@
-Pulse uses your company’s own Pulse address: a new computer asks for it once, and Settings → Account changes it. You stay signed in. Pip names your company before you connect. After-hours check-ins get “Shift is over” four hours later.
+The app is now Vitals OS: a new name, a new mark and calmer colours. You stay signed in, and your settings and saved work stay where they are.

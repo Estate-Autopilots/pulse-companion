@@ -1,6 +1,7 @@
 // Settings: one sheet with a short list — General, Notifications, Check-in & presence, Privacy & permissions,
 // Account, Updates & about. Plain toggles with one-line explanations; every permission names what it gives you.
-import { prefsWith, pipSvg } from './companion/index.js';
+import { prefsWith } from './companion/index.js';
+import { markSvg } from './companion/mark.js';
 import { PING_TYPES, glyph, initials } from './companion/communications.js';
 import { applyTheme, store } from './prefs.js';
 import { EXAMPLE, addressHost, saveAddress } from './address.js';
@@ -80,18 +81,17 @@ const mac = () => state.info.platform === 'macos';
 
 // ------------------------------------------------------------------------------------------------ General
 async function general() {
-  const s = page('General', 'How Pulse looks and opens on this computer.');
+  const s = page('General', 'How Vitals OS looks and opens on this computer.');
   let autostart = false; try { autostart = await invoke('autostart_get'); } catch { /* unsupported */ }
   s.append(group('Appearance',
-    row('Theme', 'Follow your computer, or keep Pulse light or dark.', segmented([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], store.get('theme', 'system'), (v) => { store.set('theme', v); applyTheme(); void invoke('prefs_changed'); }, 'Theme')),
-    row('Show Pip, the Pulse bot', 'Pip waves, takes tea breaks and celebrates with you. Still poses when your computer asks for less motion.', toggle(state.prefs.mascot, (v) => setPref('mascot', v))),
+    row('Theme', 'Follow your computer, or keep Vitals OS light or dark.', segmented([['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], store.get('theme', 'system'), (v) => { store.set('theme', v); applyTheme(); void invoke('prefs_changed'); }, 'Theme')),
   ));
-  s.append(group('Opening Pulse',
-    row(`Open Pulse when I sign in to this ${mac() ? 'Mac' : 'computer'}`, `Pulse waits quietly in the ${mac() ? 'menu bar' : 'tray'} so checking in is one click.`, toggle(autostart, async (v) => { const on = await invoke('autostart_set', { enabled: v }); return on === v; })),
+  s.append(group('Opening Vitals OS',
+    row(`Open Vitals OS when I sign in to this ${mac() ? 'Mac' : 'computer'}`, `Vitals OS waits quietly in the ${mac() ? 'menu bar' : 'tray'} so checking in is one click.`, toggle(autostart, async (v) => { const on = await invoke('autostart_set', { enabled: v }); return on === v; })),
     row('Show the quick panel when my workday starts', 'It slides up at your shift start so you can check in straight away.', toggle(state.prefs.popAtStart, (v) => setPref('popAtStart', v))),
   ));
   const keys = el('div', 'card');
-  keys.append(row('Quick panel', 'Check in, inbox and chats from anywhere.', el('kbd', 'status', state.info.shortcut)), row('Search in the Pulse window', 'Find people, projects and pages.', el('kbd', 'status', mac() ? '⌘K' : 'Ctrl+K')), row('Settings', null, el('kbd', 'status', mac() ? '⌘,' : 'Ctrl+,')));
+  keys.append(row('Quick panel', 'Check in, inbox and chats from anywhere.', el('kbd', 'status', state.info.shortcut)), row('Search in the Vitals OS window', 'Find people, projects and pages.', el('kbd', 'status', mac() ? '⌘K' : 'Ctrl+K')), row('Settings', null, el('kbd', 'status', mac() ? '⌘,' : 'Ctrl+,')));
   const g = el('div', 'group'); g.append(el('h3', '', 'Keyboard'), keys); s.append(g);
   return s;
 }
@@ -105,16 +105,16 @@ async function notifications() {
   if (!state.session?.signedIn) { s.append(el('p', 'note', 'Sign in to choose which pings you get.')); return s; }
   let settings;
   try { settings = (await request('companion/notification-settings')).settings; } catch (e) { s.append(el('p', 'note', failure(e).message)); return s; }
-  const save = async () => { settings = (await request('companion/notification-settings', settings)).settings; };
-  const zone = el('input', 'field'); zone.value = settings.timezone; zone.setAttribute('aria-label', 'Quiet hours time zone'); zone.addEventListener('change', async () => { settings.timezone = zone.value.trim(); try { await save(); } catch (e) { toast(failure(e).message); } });
-  const time = (key, label) => { const i = el('input', 'field'); i.type = 'time'; i.value = settings[key]; i.setAttribute('aria-label', label); i.addEventListener('change', async () => { settings[key] = i.value; try { await save(); } catch (e) { toast(failure(e).message); } }); return i; };
+  const save = (patch) => request('companion/notification-settings', patch);
+  const zone = el('input', 'field'); zone.value = settings.timezone; zone.setAttribute('aria-label', 'Quiet hours time zone'); zone.addEventListener('change', async () => { try { await save({ timezone: zone.value.trim() }); } catch (e) { toast(failure(e).message); } });
+  const time = (key, label) => { const i = el('input', 'field'); i.type = 'time'; i.value = settings[key]; i.setAttribute('aria-label', label); i.addEventListener('change', async () => { try { await save({ [key]: i.value }); } catch (e) { toast(failure(e).message); } }); return i; };
   const hours = el('div', 'stepper'); hours.append(time('start', 'Quiet from'), el('span', 'status', 'to'), time('end', 'Quiet until'));
   s.append(group('Focus',
-    row('Do not disturb', 'Pause every ping. Unread counts still update.', toggle(settings.dnd, async (v) => { settings.dnd = v; await save(); })),
-    row('Quiet hours', 'No pings overnight or outside work. Off unless you turn it on.', toggle(settings.quiet, async (v) => { settings.quiet = v; await save(); })),
+    row('Do not disturb', 'Pause every ping. Unread counts still update.', toggle(settings.dnd, (dnd) => save({ dnd }))),
+    row('Quiet hours', 'No pings overnight or outside work. Off unless you turn it on.', toggle(settings.quiet, (quiet) => save({ quiet }))),
     row('Quiet between', null, hours), row('Time zone', 'For example Asia/Kolkata.', zone),
   ));
-  s.append(group('Ping me about', ...Object.entries(PING_TYPES).map(([key, [label, hint]]) => row(label, hint, toggle(settings.types?.[key] !== false, async (v) => { settings.types = { ...(settings.types ?? {}), [key]: v }; await save(); })))));
+  s.append(group('Ping me about', ...Object.entries(PING_TYPES).map(([key, [label, hint]]) => row(label, hint, toggle(settings.types?.[key] !== false, (v) => save({ types: { [key]: v } }))))));
   const minutes = el('output', '', `${state.prefs.breakMinutes} min`);
   const step = (d) => { setPref('breakMinutes', state.prefs.breakMinutes + d); minutes.textContent = `${state.prefs.breakMinutes} min`; };
   const stepper = el('div', 'stepper'); stepper.append(button('−', () => step(-5)), minutes, button('+', () => step(5)));
@@ -139,8 +139,8 @@ async function presence() {
   const consent = toggle(p.consent, async (v) => { await invoke('presence_check', { consent: v, autoConsent: v ? p.autoConsent : false }); void go('presence'); });
   const auto = toggle(p.autoConsent && autoAllowed, async (v) => { await invoke('presence_check', { consent: true, autoConsent: v }); void go('presence'); }, { disabled: !p.consent || !autoAllowed });
   s.append(group(null,
-    row('Office presence', 'This laptop tells Pulse when it is on the office Wi-Fi or office network. Nothing is sent while this is off.', consent),
-    row('Check me in automatically', autoAllowed ? `After about ${policy.dwellMinutes ?? 3} minutes at the office, Pulse checks you in and tells you.` : 'Your company has not turned on automatic check-in yet.', auto, { disabled: !p.consent || !autoAllowed }),
+    row('Office presence', 'This laptop tells Vitals OS when it is on the office Wi-Fi or office network. Nothing is sent while this is off.', consent),
+    row('Check me in automatically', autoAllowed ? `After about ${policy.dwellMinutes ?? 3} minutes at the office, Vitals OS checks you in and tells you.` : 'Your company has not turned on automatic check-in yet.', auto, { disabled: !p.consent || !autoAllowed }),
   ));
   const wifi = p.wifi ?? {};
   const officeName = offices.find((o) => o.id === p.server?.officeId)?.name;
@@ -150,39 +150,34 @@ async function presence() {
       button('Open settings', () => openOs(mac() ? 'location' : 'location'))));
   } else rows.push(row('Wi-Fi', wifi.connected ? `Connected to ${wifi.ssid}${wifi.accessPoint ? '' : ' (access point unknown)'}` : 'Not connected to Wi-Fi', status(wifi.connected ? 'Seen' : 'Off', wifi.connected ? 'good' : null)));
   if (p.consent) {
-    rows.push(row('Pulse sees you', p.error ? p.error : officeName ? `At ${officeName}${p.server?.score ? ` · ${p.server.score}% sure` : ''}` : 'Not at a registered office right now', status(officeName ? 'At the office' : 'Away', officeName ? 'good' : null)));
-    rows.push(row('Check again now', 'Pulse checks every minute or two, and whenever your Wi-Fi changes.', button('Check now', async () => { await invoke('presence_check', {}); void go('presence'); })));
+    rows.push(row('Vitals OS sees you', p.error ? p.error : officeName ? `At ${officeName}${p.server?.score ? ` · ${p.server.score}% sure` : ''}` : 'Not at a registered office right now', status(officeName ? 'At the office' : 'Away', officeName ? 'good' : null)));
+    rows.push(row('Check again now', 'Vitals OS checks every minute or two, and whenever your Wi-Fi changes.', button('Check now', async () => { await invoke('presence_check', {}); void go('presence'); })));
   }
   s.append(group('Right now', ...rows));
-  s.append(el('p', 'note', `Offices and Wi-Fi are set by HR (${offices.length || 'none'} registered). Pulse never records where you are outside an office, and keeps no location history.`));
+  s.append(el('p', 'note', `Offices and Wi-Fi are set by HR (${offices.length || 'none'} registered). Vitals OS never records where you are outside an office, and keeps no location history.`));
   return s;
 }
 function openOs(page) { void invoke('open_os_settings', { page }).catch((e) => toast(failure(e).message)); }
 
 // ------------------------------------------------------------------------------------------------ Privacy & permissions
 async function privacy() {
-  const s = page('Privacy & permissions', 'What Pulse may use on this computer, and what it gives you in return. You can change any of this at any time.');
+  const s = page('Privacy & permissions', 'What Vitals OS may use on this computer, and what it gives you in return. You can change any of this at any time.');
   const [ping, p, tracker, autostart] = await Promise.all([invoke('companion_ping_state').catch(() => ({})), invoke('presence_status').catch(() => ({})), invoke('tracker_status').catch(() => null), invoke('autostart_get').catch(() => false)]);
-  let notice = null;
-  if (state.session?.signedIn) { try { notice = (await request('devices/policy')).notices?.[0] ?? null; } catch { /* unavailable */ } }
+  // Work activity is off for everybody and is not offered. The row appears only where somebody turned it on earlier:
+  // whoever is being counted must see it here and be able to stop it.
   const activityOn = !!tracker?.purposes?.includes('activity_context');
-  const activity = toggle(activityOn, async (v) => {
-    if (v && !await ask('Share focus and idle totals?', `${notice?.body?.summary ?? 'Pulse adds up which allowed work app was in front and how long you were idle, during work hours. Never window titles, keystrokes, screenshots or browsing.'} You can turn this off at any time.`, 'Turn on')) return false;
-    await invoke('activity_set', { enabled: v }); toast(v ? 'Work activity is on for today’s work window.' : 'Work activity is off. Nothing more is collected.'); void go('privacy'); return true;
-  }, { disabled: !state.session?.signedIn || !notice });
-  const activityHint = !state.session?.signedIn ? 'Sign in first.' : !notice ? 'Your company has not published a work-activity notice, so this stays off.'
-    : activityOn && tracker?.paused ? 'Paused after a break or check-out. Turn it off and on to resume for this work window.'
-      : 'Gives you an automatic summary of your day and evidence if a timesheet is ever questioned. Totals only, during work hours.';
+  const activity = toggle(true, async () => { await invoke('activity_set', { enabled: false }); toast('Work activity is off. Nothing more is collected.'); void go('privacy'); return true; });
+  const activityHint = `${tracker?.paused ? 'Paused right now. ' : ''}Adds up which allowed work app was in front and how long you were idle, as totals. Turn it off here at any time.`;
   s.append(group('Permissions',
-    row('Notifications', ping.pingIssue ? 'Off · pings for messages and approvals cannot arrive.' : 'On · new messages and approvals reach you even when Pulse is closed.', ping.pingIssue ? button('Turn on', async () => { await invoke('companion_ping_fix'); void go('privacy'); }, 'btn primary') : status('Allowed', 'good')),
+    row('Notifications', ping.pingIssue ? 'Off · pings for messages and approvals cannot arrive.' : 'On · new messages and approvals reach you even when Vitals OS is closed.', ping.pingIssue ? button('Turn on', async () => { await invoke('companion_ping_fix'); void go('privacy'); }, 'btn primary') : status('Allowed', 'good')),
     row('Office presence', p.consent ? 'On · this laptop confirms when you are at the office.' : 'Off · turn it on in Check-in & presence to never miss a check-in.', button(p.consent ? 'Manage' : 'Set up', () => void go('presence'))),
-    row('Work activity', activityHint, activity, { disabled: !notice }),
-    row(`Start with this ${mac() ? 'Mac' : 'computer'}`, autostart ? 'On · Pulse opens quietly when you sign in.' : 'Off · open Pulse yourself when you need it.', button('Change', () => void go('general'))),
+    ...(activityOn ? [row('Work activity', activityHint, activity)] : []),
+    row(`Start with this ${mac() ? 'Mac' : 'computer'}`, autostart ? 'On · Vitals OS opens quietly when you sign in.' : 'Off · open Vitals OS yourself when you need it.', button('Change', () => void go('general'))),
   ));
   const never = el('ul', 'never');
-  for (const text of ['No screenshots, screen recording, camera or microphone.', 'No keystrokes, window titles, documents or browsing history.', 'No GPS on this laptop, and no location history anywhere.', 'Your manager sees totals and attendance, never raw activity.']) { const li = el('li'); li.insertAdjacentHTML('beforeend', glyph('decision', 14)); li.append(el('span', '', text)); never.append(li); }
-  const g = el('div', 'group'); g.append(el('h3', '', 'What Pulse never does')); const c = el('div', 'card'); c.append(never); g.append(c); s.append(g);
-  if (tracker?.seen?.length) {
+  for (const text of ['No screenshots, screen recording, camera or microphone.', 'No keystrokes, window titles, documents or browsing history.', 'No GPS on this laptop, and no location history anywhere.', 'Your manager sees your attendance, never what is on your screen.']) { const li = el('li'); li.insertAdjacentHTML('beforeend', glyph('decision', 14)); li.append(el('span', '', text)); never.append(li); }
+  const g = el('div', 'group'); g.append(el('h3', '', 'What Vitals OS never does')); const c = el('div', 'card'); c.append(never); g.append(c); s.append(g);
+  if (activityOn && tracker?.seen?.length) {
     const list = el('ul', 'sent');
     for (const e of tracker.seen.slice(-30).reverse()) list.append(el('li', '', `${new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${e.kind === 'usage' ? `${e.data?.tool ?? 'Work app'}: ${Math.round((e.data?.activeSeconds ?? 0) / 60)} min active, ${Math.round((e.data?.idleSeconds ?? 0) / 60)} min idle` : e.kind}`));
     const sg = el('div', 'group'); sg.append(el('h3', '', 'Sent from this computer today')); const sc = el('div', 'card'); sc.append(list); sg.append(sc); s.append(sg);
@@ -196,31 +191,31 @@ async function account() {
   const signedIn = !!state.session?.signedIn, host = addressHost(state.session?.site), company = state.session?.company;
   void learnCompany(invoke, state.session).then((name) => { if (name && state.section === 'account') void go('account'); });
   const who = el('div', 'account');
-  const avatar = el('div', 'avatar', initials(state.session?.personName || 'Pulse'));
-  const text = el('div'); text.append(el('strong', '', signedIn ? state.session.personName || 'Your Pulse account' : 'Not signed in'), el('span', '', signedIn ? `Signed in on this ${mac() ? 'Mac' : 'computer'} · ${company || host}` : 'Sign in with your Pulse account; you approve it in your browser.'));
+  const avatar = el('div', 'avatar', initials(state.session?.personName || 'Vitals OS'));
+  const text = el('div'); text.append(el('strong', '', signedIn ? state.session.personName || 'Your Vitals OS account' : 'Not signed in'), el('span', '', signedIn ? `Signed in on this ${mac() ? 'Mac' : 'computer'} · ${company || host}` : 'Sign in with your Vitals OS account; you approve it in your browser.'));
   who.append(avatar, text);
   const c = el('div', 'card'); c.append(who); const g = el('div', 'group'); g.append(c); s.append(g);
   if (signedIn) {
     s.append(group(null, addressRow(signedIn, host, company),
-      row('Your devices', 'Every computer and phone signed in to Pulse. Remove any you no longer use.', button('Open', () => void invoke('open_app', { path: '/settings?tab=devices' }))),
+      row('Your devices', 'Every computer and phone signed in to Vitals OS. Remove any you no longer use.', button('Open', () => void invoke('open_app', { path: '/settings?tab=devices' }))),
       row('Password and two-step sign-in', 'Change your password and see where you are signed in.', button('Open', () => void invoke('open_app', { path: '/account' }))),
-      row(`Sign out of this ${mac() ? 'Mac' : 'computer'}`, 'Removes this computer’s access. Your work and history stay in Pulse.', button('Sign out', async () => { if (!await ask('Sign out of this computer?', 'Pulse stops checking you in and pinging you here until you sign in again. Your work and history stay in Pulse.', 'Sign out')) return; state.session = await invoke('companion_sign_out'); toast('Signed out of this computer.'); void go('account'); }, 'btn danger')),
+      row(`Sign out of this ${mac() ? 'Mac' : 'computer'}`, 'Removes this computer’s access. Your work and history stay in Vitals OS.', button('Sign out', async () => { if (!await ask('Sign out of this computer?', 'Vitals OS stops checking you in and pinging you here until you sign in again. Your work and history stay in Vitals OS.', 'Sign out')) return; state.session = await invoke('companion_sign_out'); toast('Signed out of this computer.'); void go('account'); }, 'btn danger')),
     ));
-  } else s.append(group(null, addressRow(signedIn, host, company), row('Sign in', 'Opens the Pulse window to connect this computer.', button('Sign in', () => void invoke('open_app', { path: null }), 'btn primary'))));
+  } else s.append(group(null, addressRow(signedIn, host, company), row('Sign in', 'Opens the Vitals OS window to connect this computer.', button('Sign in', () => void invoke('open_app', { path: null }), 'btn primary'))));
   return s;
 }
 
-/** The company's Pulse address. Changing it while signed in asks first: a different server signs this computer out. */
+/** The company's Vitals OS address. Changing it while signed in asks first: a different server signs this computer out. */
 function addressRow(signedIn, host, company) {
-  const r = row('Pulse address', host ? [company, host].filter(Boolean).join(' · ') : 'Not set yet. Pulse asks for it before you sign in.', button('Change', async () => {
-    if (signedIn && !await ask('Change the Pulse address?', `Saving a different address signs this ${mac() ? 'Mac' : 'computer'} out of ${host}. Check-ins and activity not yet sent there are dropped; your work and history stay in Pulse.`, 'Continue')) return;
+  const r = row('Vitals OS address', host ? [company, host].filter(Boolean).join(' · ') : 'Not set yet. Vitals OS asks for it before you sign in.', button('Change', async () => {
+    if (signedIn && !await ask('Change the Vitals OS address?', `Saving a different address signs this ${mac() ? 'Mac' : 'computer'} out of ${host}. Check-ins and activity not yet sent there are dropped; your work and history stay in Vitals OS.`, 'Continue')) return;
     r.replaceWith(addressForm(host));
   }));
   r.dataset.address = '';
   return r;
 }
 function addressForm(host) {
-  const form = el('form', 'row address-form'), text = el('div', 'text'), label = el('label', 'label', 'Pulse address'), input = el('input'), hint = el('span', 'hint', `The address your company uses for Pulse, like ${EXAMPLE}`);
+  const form = el('form', 'row address-form'), text = el('div', 'text'), label = el('label', 'label', 'Vitals OS address'), input = el('input'), hint = el('span', 'hint', `The address your company uses for Vitals OS, like ${EXAMPLE}`);
   Object.assign(input, { id: 'pulse-address', name: 'address', type: 'text', inputMode: 'url', autocomplete: 'url', spellcheck: false, placeholder: EXAMPLE, value: host ? `https://${host}` : '' });
   label.htmlFor = input.id; hint.id = 'pulse-address-hint'; input.setAttribute('aria-describedby', hint.id); input.setAttribute('autocapitalize', 'off');
   text.append(label, input, hint);
@@ -228,8 +223,8 @@ function addressForm(host) {
   const controls = el('div', 'address-actions'); controls.append(save, button('Cancel', () => void go('account')));
   form.append(text, controls);
   form.addEventListener('submit', async (e) => {
-    e.preventDefault(); save.disabled = true; hint.textContent = 'Checking that this is your Pulse…'; hint.removeAttribute('role'); delete hint.dataset.tone;
-    try { state.session = await saveAddress(invoke, input.value); toast(`Pulse address saved: ${addressHost(state.session?.site)}`); void go('account'); }
+    e.preventDefault(); save.disabled = true; hint.textContent = 'Checking that address…'; hint.removeAttribute('role'); delete hint.dataset.tone;
+    try { state.session = await saveAddress(invoke, input.value); toast(`Vitals OS address saved: ${addressHost(state.session?.site)}`); void go('account'); }
     catch (err) { hint.textContent = err.message; hint.setAttribute('role', 'alert'); hint.dataset.tone = 'warn'; input.setAttribute('aria-invalid', 'true'); save.disabled = false; input.focus(); }
   });
   requestAnimationFrame(() => input.focus());
@@ -238,7 +233,7 @@ function addressForm(host) {
 
 // ------------------------------------------------------------------------------------------------ Updates & about
 async function updates() {
-  const s = page('Updates & about', 'Pulse updates itself safely: your sign-in, settings and saved work stay put.');
+  const s = page('Updates & about', 'Vitals OS updates itself safely: your sign-in, settings and saved work stay put.');
   const channel = store.get('updateChannel', 'test');
   const result = el('span', 'hint'); result.dataset.updateStatus = '';
   const check = button('Check now', () => void emit('pulse:check-updates'), 'btn'); check.dataset.updateCheck = '';
@@ -246,18 +241,18 @@ async function updates() {
   const controls = el('div', 'update-controls'); controls.append(check, install);
   const refreshStatus = (snapshot = store.get('updateState', {})) => {
     if (snapshot.channel !== store.get('updateChannel', 'test')) snapshot = {};
-    result.textContent = snapshot.status || 'Pulse checks on launch and every four hours.';
+    result.textContent = snapshot.status || 'Vitals OS checks on launch and every four hours.';
     check.disabled = !!snapshot.running;
     install.hidden = !snapshot.version || snapshot.running;
   };
   refreshStatus();
   void emit('pulse:request-update-state');
-  const versionRow = row('Pulse', null, controls); versionRow.querySelector('.text').append(result);
+  const versionRow = row('Vitals OS', null, controls); versionRow.querySelector('.text').append(result);
   s.append(group(null, versionRow,
     row('Update channel', 'Test updates arrive first; Stable waits until they are proven.', segmented([['test', 'Test'], ['stable', 'Stable']], channel, (v) => { store.set('updateChannel', v); void emit('pulse:check-updates'); }, 'Update channel')),
   ));
   s.append(feedback());
-  const about = el('p', 'note', `Pulse ${state.info.version} for ${mac() ? 'macOS' : 'Windows'} · © 2026 Estate Autopilots`);
+  const about = el('p', 'note', `Vitals OS ${state.info.version} for ${mac() ? 'macOS' : 'Windows'} · © 2026 Estate Autopilots`);
   let taps = 0; about.addEventListener('click', () => { if (++taps === 7) toast('Developer options are in the quick panel sign-in screen.'); });
   s.append(about);
   return s;
@@ -266,14 +261,14 @@ function feedback() {
   const g = el('div', 'group feedback'); g.id = 'feedback';
   g.append(el('h3', '', 'Send feedback'));
   const c = el('div', 'card');
-  const box = el('textarea'); box.placeholder = 'What worked, what didn’t, what would make Pulse better? Paste a screenshot here too.'; box.maxLength = 4000; box.setAttribute('aria-label', 'Your feedback');
+  const box = el('textarea'); box.placeholder = 'What worked, what didn’t, what would make Vitals OS better? Paste a screenshot here too.'; box.maxLength = 4000; box.setAttribute('aria-label', 'Your feedback');
   const attach = el('div', 'attach'), preview = el('img'), label = el('span', '', 'Optional screenshot: paste one, or choose a file.'), file = el('input'); preview.hidden = true; preview.alt = 'Attached screenshot';
   file.type = 'file'; file.accept = 'image/png,image/jpeg,image/webp'; file.hidden = true;
   const choose = button('Choose…', () => file.click()), remove = button('Remove', () => setImage(null)); remove.hidden = true;
   const send = button('Send feedback', async () => {
     const text = box.value.trim(); if (!text) { box.focus(); return; }
     send.disabled = true;
-    try { await request('feedback', { text, screenshot: state.feedbackImage, platform: state.info.platform, appVersion: state.info.version, page: 'desktop-settings' }); box.value = ''; setImage(null); toast('Thank you! The Pulse team will read it.'); }
+    try { await request('feedback', { text, screenshot: state.feedbackImage, platform: state.info.platform, appVersion: state.info.version, page: 'desktop-settings' }); box.value = ''; setImage(null); toast('Thank you! The Vitals OS team will read it.'); }
     catch (e) { toast(failure(e).message); } finally { send.disabled = false; }
   }, 'btn primary');
   function setImage(dataUrl) { state.feedbackImage = dataUrl; preview.hidden = !dataUrl; remove.hidden = !dataUrl; if (dataUrl) preview.src = dataUrl; else preview.removeAttribute('src'); label.textContent = dataUrl ? 'Screenshot attached.' : 'Optional screenshot: paste one, or choose a file.'; }
@@ -306,7 +301,7 @@ async function boot() {
   await window.__TAURI__.event?.listen('pulse:update-state', ({ payload }) => {
     const result = main.querySelector('[data-update-status]');
     if (!result || payload.channel !== store.get('updateChannel', 'test')) return;
-    result.textContent = payload.status || 'Pulse checks on launch and every four hours.';
+    result.textContent = payload.status || 'Vitals OS checks on launch and every four hours.';
     main.querySelector('[data-update-check]').disabled = !!payload.running;
     main.querySelector('[data-update-install]').hidden = !payload.version || payload.running;
   });
@@ -321,7 +316,7 @@ async function boot() {
     b.addEventListener('keydown', (e) => { const list = [...nav.children], i = list.indexOf(b); const next = e.key === 'ArrowDown' ? list[(i + 1) % list.length] : e.key === 'ArrowUp' ? list[(i - 1 + list.length) % list.length] : null; if (next) { e.preventDefault(); next.focus(); next.click(); } });
     nav.append(b);
   }
-  const foot = el('div', 'side-foot'); const pip = el('span'); pip.innerHTML = pipSvg({ mood: 'idle', size: 28, still: true, uid: 'settings' }); foot.append(pip, el('span', '', `Pulse ${state.info.version}`)); side.append(foot);
+  const foot = el('div', 'side-foot'); const pip = el('span'); pip.innerHTML = markSvg(24); foot.append(pip, el('span', '', `Vitals OS ${state.info.version}`)); side.append(foot);
   sheet.append(side, main); document.getElementById('settings').replaceChildren(sheet);
   try { window.__TAURI__.event?.listen('pulse:prefs', () => { state.prefs = prefsWith(store.get('prefs', {})); applyTheme(); })?.catch?.(() => {}); } catch { /* events unavailable */ }
   await go(location.hash.slice(1) || 'general');

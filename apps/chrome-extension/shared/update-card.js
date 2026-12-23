@@ -1,8 +1,8 @@
-import { pipSvg } from './pip.js';
+import { markSvg } from './mark.js';
 export function updateCard(root, { update, installLabel = 'Install and restart', onInstall, onLater, busy = false, hint = '', showPip = true }) {
-  const card = document.createElement('section'); card.className = 'pc-update'; card.setAttribute('aria-label', 'Pulse update');
-  const pip = document.createElement('div'); pip.innerHTML = pipSvg({ mood: 'waking', size: 44, still: true });
-  const text = document.createElement('p'); text.textContent = `A new Pulse is ready — what's new: ${update.notes}`;
+  const card = document.createElement('section'); card.className = 'pc-update'; card.setAttribute('aria-label', 'Vitals OS update');
+  const pip = document.createElement('div'); pip.innerHTML = markSvg(36);
+  const text = document.createElement('p'); text.textContent = `A new version of Vitals OS is ready. What's new: ${update.notes}`;
   if (showPip) card.append(pip);
   card.append(text);
   if (hint) card.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: hint }));

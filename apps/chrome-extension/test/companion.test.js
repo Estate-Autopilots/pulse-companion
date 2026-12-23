@@ -1,4 +1,4 @@
-// The Chrome companion's background half with a fake chrome.* and a fake Pulse: pairing that survives the popup
+// The Chrome companion's background half with a fake chrome.* and a fake Vitals OS: pairing that survives the popup
 // closing, token storage split (refresh on disk, access in memory), one-click actions, badge and reminders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,20 +46,20 @@ test('signed out: the popup offers sign-in and the badge invites it', async () =
   const r = await ask({ op: 'state' });
   assert.equal(r.ok, true); assert.equal(r.data.signedIn, false); assert.equal(r.data.pair, null);
   await new Promise((res) => setTimeout(res, 20));
-  assert.equal(chrome.badge.title, 'Pulse · sign in to check in');
+  assert.equal(chrome.badge.title, 'Vitals OS · sign in to check in');
 });
 
 test('pairing opens the approval tab and finishes in the background, even with the popup closed', async () => {
   const r = await ask({ op: 'pair' });
   assert.equal(r.data.code, 'KQ7M-4TXA');
-  assert.equal(chrome.tabs.created.at(-1), 'https://pulse.estateautopilots.com/connect?code=KQ7M-4TXA');
+  assert.equal(chrome.tabs.created.at(-1), 'https://app.vitalsos.ai/connect?code=KQ7M-4TXA');
   assert.equal((await ask({ op: 'state' })).data.pair.status, 'pending');
   pulse.approved = true;
   for (let i = 0; i < 50 && (await chrome.storage.session.get('companionPair')).companionPair; i++) await new Promise((res) => setTimeout(res, 10));
   const device = (await chrome.storage.local.get('companionDevice')).companionDevice;
   assert.deepEqual(device, { refreshToken: T('r'), deviceId: 'dev-1', person: { id: 'p1', name: 'Pip Demo' } }, 'only the refresh credential is kept on disk');
   assert.equal((await chrome.storage.session.get('companionAccess')).companionAccess, T('a'), 'the access credential lives in session memory');
-  assert.ok(chrome.notes.some((n) => n.title === 'Pulse is connected'));
+  assert.ok(chrome.notes.some((n) => n.title === 'Vitals OS is connected'));
   assert.ok(pulse.calls.filter((c) => c.path.startsWith('native/pair')).every((c) => c.auth === null), 'pairing carries no credential');
 });
 
@@ -125,7 +125,7 @@ test('group feed notifies once, updates the Chrome badge and opens the exact con
  const first=await ask({op:'communicationState'});assert.equal(first.ok,true);await new Promise(r=>setTimeout(r,10));
  assert.equal(chrome.badge.text,'3');assert.equal(chrome.notes.filter(n=>n.id===`pulse-message:${channel}`).length,1);
  await ask({op:'communicationState'});assert.equal(chrome.notes.filter(n=>n.id===`pulse-message:${channel}`).length,1);
- chrome.listeners.clicked(`pulse-message:${channel}`);await new Promise(r=>setTimeout(r,20));assert.equal(chrome.tabs.created.at(-1),`https://pulse.estateautopilots.com/chats?channel=${channel}`);
+ chrome.listeners.clicked(`pulse-message:${channel}`);await new Promise(r=>setTimeout(r,20));assert.equal(chrome.tabs.created.at(-1),`https://app.vitalsos.ai/chats?channel=${channel}`);
  pulse.communications=null;
  await ask({op:'signOut'});
 });

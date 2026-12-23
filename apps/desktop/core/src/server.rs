@@ -1,15 +1,15 @@
-//! The Pulse server this computer belongs to. Nothing defaults to one company: on first run (or in Settings) the
-//! person enters their company's Pulse address, it is checked with the signed-out admission probe, and its gateway
+//! The Vitals OS server this computer belongs to. Nothing defaults to one company: on first run (or in Settings) the
+//! person enters their company's Vitals OS address, it is checked with the signed-out admission probe, and its gateway
 //! URL is kept in a small file in the app's data folder.
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, sync::Mutex};
 use url::Url;
 
-/// Where the native gateway lives on every Pulse site.
+/// Where the native gateway lives on every Vitals OS site.
 pub const GATEWAY_PATH: &str = "/api/native/v0";
 /// The address shown in hints and error messages.
-pub const EXAMPLE: &str = "https://pulse.example.com";
+pub const EXAMPLE: &str = "https://app.vitalsos.ai";
 
 /// Why an address was not saved, in words the person can act on.
 #[derive(Debug, PartialEq, Eq)]
@@ -17,10 +17,10 @@ pub enum AddressError { NotWebAddress, NotHttps, Unreachable, NotPulse }
 impl AddressError {
     pub fn message(&self) -> String {
         match self {
-            Self::NotWebAddress => format!("That isn’t a web address. Enter your Pulse address, like {EXAMPLE}"),
+            Self::NotWebAddress => format!("That isn’t a web address. Enter your Vitals OS address, like {EXAMPLE}"),
             Self::NotHttps => "Use the secure address that starts with https://".into(),
-            Self::Unreachable => "Pulse can’t reach that address. Check the spelling and that this computer is online.".into(),
-            Self::NotPulse => "That address answered, but it isn’t Pulse, or its front door doesn’t let apps in yet. Check the address with your admin.".into(),
+            Self::Unreachable => "Vitals OS can’t reach that address. Check the spelling and that this computer is online.".into(),
+            Self::NotPulse => "That address answered, but it isn’t Vitals OS, or it doesn’t let apps in yet. Check the address with your admin.".into(),
         }
     }
 }
@@ -40,9 +40,9 @@ pub fn gateway(input: &str) -> Result<String, AddressError> {
     Ok(format!("{}{}{GATEWAY_PATH}", url.origin().ascii_serialization(), path.strip_suffix(GATEWAY_PATH).unwrap_or(path)))
 }
 
-/// What the signed-out probe means: a Pulse gateway answers `GET …/companion` with 401 and JSON. No answer: it can't
-/// be reached. Anything else (a redirect to an outer sign-in page, a web page, another answer): it isn't Pulse, or its
-/// front door blocks apps.
+/// What the signed-out probe means: a Vitals OS gateway answers `GET …/companion` with 401 and JSON. No answer: it can't
+/// be reached. Anything else (a redirect to an outer sign-in page, a web page, another answer): it isn't Vitals OS, or its
+/// address does not let apps in.
 pub fn verdict(reply: Option<(u16, bool)>) -> Result<(), AddressError> {
     match reply {
         None => Err(AddressError::Unreachable),
@@ -81,7 +81,7 @@ impl SavedAddress {
             path.parent().map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs::write(&temp, json!({"gateway": gateway}).to_string()))
                 .and_then(|()| fs::rename(&temp, path))
-                .map_err(|_| "This computer could not keep the Pulse address. Free some storage, then try again.".to_string())?;
+                .map_err(|_| "This computer could not keep the Vitals OS address. Free some storage, then try again.".to_string())?;
         }
         saved.1 = Some(gateway.into());
         Ok(())

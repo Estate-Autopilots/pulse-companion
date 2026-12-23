@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <title>Vitals OS app tile, small master for 16 to 31 px (Jod)</title>
+  <!-- Grid 0.5. One closed outline, counter cut with fill-rule evenodd; the fillet tangent points are the only derived numbers. -->
+  <!-- Small tile: line x 0-96, y 24-36 (12 thick). V axis x 33, outer 6-60 at the line, slope 9:16 (29.36 deg from vertical), arm 12 on the horizontal = 10.46 true, counter 30 wide, sharp apex y 84 with no fillet. -->
+  <!-- Dot r 10, centre (75, 54): gap 8 under the line (1.33 px at 16 px, 2 px at 24 px). -->
+  <!-- Pixel fit: line y 24-36 (rows 4-5 at 16 px), counter 30 = 5 px, V axis on a pixel centre, sharp apex at y 84 (2 px above the tile edge). -->
+  <!-- The V is 6 shorter than in parent-small.svg; the tile needs the bottom margin. -->
+  <!-- The counter apex (y 62.67) follows from the arm width; it is the one number in this file off the 0.5 grid. -->
+  <rect id="tile" x="0" y="0" width="96" height="96" rx="21.5" fill="#231F6E"/>
+  <path id="jod" fill-rule="evenodd" fill="#F5F1E8" d="M0 24 L96 24 L96 36 L60 36 L33 84 L6 36 L0 36 Z M18 36 L48 36 L33 62.67 Z"/>
+  <circle id="dot" cx="75" cy="54" r="10" fill="#E2491F"/>
+</svg>

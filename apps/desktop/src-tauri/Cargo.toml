@@ -1,7 +1,7 @@
 [package]
 name = "pulse-desktop"
-version = "1.0.2"
-description = "Pulse Companion: check in, take a break and check out from the tray"
+version = "1.3.0"
+description = "Vitals OS Companion: check in, take a break and check out from the tray"
 authors = ["Estate Autopilots"]
 edition = "2021"
 
@@ -33,5 +33,5 @@ keyring = { version = "3", features = ["windows-native"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-usernotifications = "=0.3.1"
 keyring = { version = "3", features = ["apple-native"] }
-# Already in the tree through keyring: lets Pulse read saved sign-ins without ever showing a Keychain prompt.
+# Already in the tree through keyring: lets Vitals OS read saved sign-ins without ever showing a Keychain prompt.
 security-framework = "3"

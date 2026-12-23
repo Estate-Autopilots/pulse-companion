@@ -7,7 +7,7 @@ export const ACTIONS = ['check-in', 'break-start', 'break-end', 'check-out'];
 export const MODES = { office: 'Office', wfh: 'Home', field: 'On duty' };
 const STREAK_MILESTONES = [3, 5, 10, 15, 20, 30, 50, 75, 100];
 
-/** Server time minus device time, so timers and reminders follow Pulse's clock even on a skewed laptop. */
+/** Server time minus device time, so timers and reminders follow Vitals OS's clock even on a skewed laptop. */
 export function clockOffset(payload, localNow = Date.now()) {
   const server = Date.parse(payload?.now ?? '');
   return Number.isFinite(server) ? server - localNow : 0;
@@ -75,10 +75,10 @@ export function applyLocal(payload, action, at, extra = {}) {
   return next;
 }
 
-/** A streak worth celebrating right after an on-time check-in, or the very first check-in in Pulse. */
+/** A streak worth celebrating right after an on-time check-in, or the very first check-in in Vitals OS. */
 export function celebration(payload) {
   if (!payload?.streak) return null;
-  if (payload.streak.firstCheckIn) return 'Your first check-in with Pulse. Welcome aboard!';
+  if (payload.streak.firstCheckIn) return 'Your first check-in with Vitals OS. Welcome aboard!';
   const n = payload.streak.onTime;
   return STREAK_MILESTONES.includes(n) ? `${n} on-time days in a row. Lovely rhythm!` : null;
 }
@@ -143,7 +143,7 @@ export function deriveView(payload, at = Date.now(), options = {}) {
   // PRESENCE-ONBOARD: the server noticed the person at an office and asks "Check in?" on every surface.
   const arrived = payload.arrival && shift.workingDay ? (payload.arrival.office ? `You’re at ${payload.arrival.office}` : 'You’re at the office') : null;
   const title = arrived ?? (afterEnd ? 'Shift is over' : soon ? 'Ready when you are' : beforeStart ? 'Not checked in yet' : pastGrace ? 'Not checked in yet' : 'Ready when you are');
-  const subtitle = arrived ? 'Pulse noticed your arrival. One tap checks you in.' : afterEnd ? 'No check-in today. Working late? Check in to log it.'
+  const subtitle = arrived ? 'Vitals OS noticed your arrival. One tap checks you in.' : afterEnd ? 'No check-in today. Working late? Check in to log it.'
     : beforeStart ? `Your shift starts at ${friendlyClock(shift.start)}. On time until ${friendlyClock(onTimeBy)}.`
     : pastGrace ? `The shift started at ${friendlyClock(shift.start)}. Checking in now marks you late.` : `On time until ${friendlyClock(onTimeBy)}.`;
   const countdown = beforeStart ? Math.floor((startAt - at) / 1000) : 0;
@@ -160,12 +160,12 @@ function clockOf(iso, offset) {
 
 /** Tray / badge text: the shortest honest summary of the day. */
 export function badge(payload, at = Date.now()) {
-  if (!payload) return { text: '', tone: 'neutral', title: 'Pulse · not connected' };
+  if (!payload) return { text: '', tone: 'neutral', title: 'Vitals OS · not connected' };
   if (payload.attendanceEnabled !== true) return { text: '', tone: 'neutral', title: 'Attendance is off for your organisation' };
   const live = liveSeconds(payload.entry, at);
-  if (payload.state === 'in') return { text: `${Math.floor(live.worked / 3600)}:${String(Math.floor(live.worked / 60) % 60).padStart(2, '0')}`, tone: 'success', title: `Pulse · checked in · ${duration(live.worked)} worked` };
-  if (payload.state === 'break') return { text: 'BRK', tone: 'info', title: `Pulse · on a break · ${duration(live.onBreak)}` };
-  if (payload.state === 'done') return { text: '✓', tone: 'neutral', title: `Pulse · done for today · ${duration(live.worked)} worked` };
-  if (payload.state === 'out' && payload.shift?.workingDay) return { text: 'IN?', tone: 'warning', title: 'Pulse · not checked in yet' };
-  return { text: '', tone: 'neutral', title: 'Pulse · day off' };
+  if (payload.state === 'in') return { text: `${Math.floor(live.worked / 3600)}:${String(Math.floor(live.worked / 60) % 60).padStart(2, '0')}`, tone: 'success', title: `Vitals OS · checked in · ${duration(live.worked)} worked` };
+  if (payload.state === 'break') return { text: 'BRK', tone: 'info', title: `Vitals OS · on a break · ${duration(live.onBreak)}` };
+  if (payload.state === 'done') return { text: '✓', tone: 'neutral', title: `Vitals OS · done for today · ${duration(live.worked)} worked` };
+  if (payload.state === 'out' && payload.shift?.workingDay) return { text: 'IN?', tone: 'warning', title: 'Vitals OS · not checked in yet' };
+  return { text: '', tone: 'neutral', title: 'Vitals OS · day off' };
 }

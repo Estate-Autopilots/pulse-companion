@@ -1,19 +1,22 @@
-// The Chrome companion's background half. Every Pulse call goes through here, so one place rotates the device
+// The Chrome companion's background half. Every Vitals OS call goes through here, so one place rotates the device
 // credential (two contexts rotating at once would look like a replay and sign the device out). It keeps the toolbar
 // badge current, shows reminders with a button, and finishes browser pairing even after the popup closes.
 import { actionRequest, badge, clockOffset, createClient, demoClient, dueReminders, prefsWith, verifyUrl } from './shared/index.js';
 import {createFeed,conversationTarget} from './shared/communications.js';
-import {UPDATE_URL,parseManifest,newer} from './shared/updates.js';
-import { companionBase, companionStore } from './companion-store.js';
+import {parseManifest,newer} from './shared/updates.js';
+import { DEFAULT_BASE, companionBase, companionStore } from './companion-store.js';
 
 const ALARM = 'pulse-companion';
 const CHAT_ALARM = 'pulse-companion-chats';
 const UPDATE_ALARM = 'pulse-companion-updates';
 let checkingUpdates = false;
+// The extension asks for its updates at the address it signs in to: it holds host permission for exactly that one
+// (a fetch to another host would be refused: that route sends no CORS).
+const UPDATES = `${new URL(DEFAULT_BASE).origin}/api/app-updates`;
 async function checkUpdates() {
   if (checkingUpdates) return; checkingUpdates = true;
   try {
-    const response = await fetch(`${UPDATE_URL}/test/latest.json`, { headers: {Accept:'application/json'}, credentials:'omit', signal:AbortSignal.timeout(30000) });
+    const response = await fetch(`${UPDATES}/test/latest.json`, { headers: {Accept:'application/json'}, credentials:'omit', signal:AbortSignal.timeout(30000) });
     if (response.status === 204) { await chrome.storage.local.remove('companionUpdate'); return; }
     if (!response.ok) throw Error('Update check failed');
     const manifest = parseManifest(await response.json());
@@ -44,7 +47,7 @@ const feeds=new Map();
 async function chatTick(){
  const tokens=await companionStore.get();if(demo||!tokens){communicationSnapshot=null;return;}
  const permission=chrome.notifications.getPermissionLevel?await chrome.notifications.getPermissionLevel():'granted';
- pingError=permission==='granted'?null:'Chrome notifications are blocked. Allow Pulse notifications in browser settings.';
+ pingError=permission==='granted'?null:'Chrome notifications are blocked. Allow Vitals OS notifications in browser settings.';
  const identity=tokens.deviceId;
  let feed=feeds.get(identity);
  if(!feed){
@@ -55,10 +58,10 @@ async function chatTick(){
    onSnapshot:state=>{communicationSnapshot=state;void chrome.storage.local.set({companionExpectedPerson:state.person?.id});void setBadge(null);},
    onPing:async(row)=>{if((await companionStore.get())?.deviceId!==identity)return;
     const permission=chrome.notifications.getPermissionLevel?await chrome.notifications.getPermissionLevel():'granted';
-    if(permission!=='granted'){pingError='Chrome notifications are blocked. Allow Pulse notifications in browser settings.';return;}
+    if(permission!=='granted'){pingError='Chrome notifications are blocked. Allow Vitals OS notifications in browser settings.';return;}
     if((await companionStore.get())?.deviceId!==identity)return;
-    await chrome.notifications.create(`pulse-message:${row.id}`,{type:'basic',iconUrl:'icons/128.png',title:'Pulse',message:'A new work update is ready',priority:1});},
-   onError:e=>{pingError=e.signedOut?'Signed out of Pulse. Sign in to receive pings.':e.message;},
+    await chrome.notifications.create(`pulse-message:${row.id}`,{type:'basic',iconUrl:'icons/128.png',title:'Vitals OS',message:'A new work update is ready',priority:1});},
+   onError:e=>{pingError=e.signedOut?'Signed out of Vitals OS. Sign in to receive pings.':e.message;},
   });feed.reset(identity);for(const old of feeds.values())old.reset(null);feeds.clear();feeds.set(identity,feed);
  }
  await feed.poll();
@@ -70,7 +73,7 @@ async function setBadge(b) {
   if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: '#ffffff' });
   const cached = (await chrome.storage.local.get('companionUpdate')).companionUpdate;
   const ready = b && cached && newer(cached.manifest.version, version);
-  await chrome.action.setTitle({ title: (unread?`Pulse · ${unread} unread`:(b?.title ?? 'Pulse · sign in to check in')) + (ready ? ' · Update available' : '') });
+  await chrome.action.setTitle({ title: (unread?`Vitals OS · ${unread} unread`:(b?.title ?? 'Vitals OS · sign in to check in')) + (ready ? ' · Update available' : '') });
 }
 
 /** The day, fetched at most every few minutes for the badge, always fresh when the popup asks (force). */
@@ -112,7 +115,7 @@ async function act(action, extra = {}) {
 /** Browser pairing: the tab with the code opens; this keeps asking until the person approves (the popup may close). */
 async function pairStart() {
   const c = await client();
-  const started = await c.pairStart('chrome', 'Pulse in Chrome');
+  const started = await c.pairStart('chrome', 'Vitals OS in Chrome');
   const expected=(await chrome.storage.local.get('companionExpectedPerson')).companionExpectedPerson;
   const pair = { code: started.code, pairId: started.pairId, pollSecret: started.pollSecret, url: verifyUrl(c.base, started.code,expected), until: Date.now() + started.expiresIn * 1000, interval: started.interval ?? 3 };
   await chrome.storage.session.set({ companionPair: pair });
@@ -135,7 +138,7 @@ async function pollPairing() {
       if (r.status === 'approved') {
         await chrome.storage.session.remove('companionPair');
         demo = null;
-        chrome.notifications.create('pulse:connected', { type: 'basic', iconUrl: 'icons/128.png', title: 'Pulse is connected', message: `Hello${r.person?.name ? `, ${r.person.name.split(' ')[0]}` : ''}! Click the Pulse button in the toolbar to check in.`, priority: 1 });
+        chrome.notifications.create('pulse:connected', { type: 'basic', iconUrl: 'icons/128.png', title: 'Vitals OS is connected', message: `Hello${r.person?.name ? `, ${r.person.name.split(' ')[0]}` : ''}! Click the Vitals OS button in the toolbar to check in.`, priority: 1 });
         await tick();
       } else await chrome.storage.session.set({ companionPair: { ...pair, status: r.status } });
       return;
@@ -193,8 +196,8 @@ export function startCompanion() {
     const [, action] = id.split(':');
     if (!ACTION_LABEL[action]) return;
     void act(action, { trigger: 'reminder' }).then(
-      () => chrome.notifications.create({ type: 'basic', iconUrl: 'icons/128.png', title: 'Pulse', message: `${ACTION_LABEL[action]} — done.`, priority: 0 }),
-      (e) => chrome.notifications.create({ type: 'basic', iconUrl: 'icons/128.png', title: 'Pulse could not do that', message: e.message, priority: 1 }));
+      () => chrome.notifications.create({ type: 'basic', iconUrl: 'icons/128.png', title: 'Vitals OS', message: `${ACTION_LABEL[action]} — done.`, priority: 0 }),
+      (e) => chrome.notifications.create({ type: 'basic', iconUrl: 'icons/128.png', title: 'Vitals OS could not do that', message: e.message, priority: 1 }));
     chrome.notifications.clear(id);
   });
   void tick(); void checkUpdates().then(tick);

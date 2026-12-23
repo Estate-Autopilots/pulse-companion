@@ -1,6 +1,6 @@
 // The desktop quick panel (Windows tray / Mac menu bar). Uses the shared companion core; the Rust side keeps
-// the device credential, talks to Pulse, positions the window, shows notifications and drives the tray.
-// Settings live in their own window (settings.html); the full Pulse opens in the Pulse window.
+// the device credential, talks to Vitals OS, positions the window, shows notifications and drives the tray.
+// Settings live in their own window (settings.html); the full Vitals OS opens in the Vitals OS window.
 import { applyLocal, badge, celebration, clockOffset, deriveView, demoClient, dueReminders, prefsWith, shouldPopUp, projected } from './companion/index.js';
 import { DesktopSession } from './companion/desktop-session.js';
 import { UpdateController, canOfferUpdate } from './companion/updates.js';
@@ -29,7 +29,7 @@ const communications = mountCommunications(root, {
   onOpen: (href) => void invoke('open_pulse', { path: href }), onSwitch: () => void signOut(), onResize: fit,
   isVisible: () => state.panelVisible !== false && document.visibilityState === 'visible', store,
   tools: [
-    { id: 'app', label: 'Open the Pulse window', icon: 'window', onClick: () => void invoke('open_app', { path: null }) },
+    { id: 'app', label: 'Open the Vitals OS window', icon: 'window', onClick: () => void invoke('open_app', { path: null }) },
     { id: 'settings', label: 'Settings', icon: 'settings', onClick: () => void invoke('open_settings', { section: null }) },
     { id: 'hide', label: 'Hide', icon: 'hide', onClick: () => void invoke('panel_hide') },
   ],
@@ -117,12 +117,12 @@ function render() {
   if (state.session?.restoring) {
     root.replaceChildren(card('Opening your saved sign-in…', 'Your account stays protected on this computer. This takes a moment.'));
   } else if (state.screen === 'update-notes' && updates.candidate) {
-    const notes = card(`What's new in Pulse ${updates.candidate.version}`, updates.candidate.notes, false);
+    const notes = card(`What's new in Vitals OS ${updates.candidate.version}`, updates.candidate.notes, false);
     const back = Object.assign(document.createElement('button'), { type: 'button', className: 'pc-btn', textContent: 'Back to today' });
     back.addEventListener('click', () => { state.screen = 'day'; render(); });
     notes.append(back); root.replaceChildren(notes);
   } else if (state.screen === 'connect' && !state.session?.base) {
-    // A new computer first learns which Pulse it belongs to; sign-in appears once the address passes the probe.
+    // A new computer first learns which company it belongs to; sign-in appears once the address passes the probe.
     renderAddress(root, { ...state.address, still: !state.prefs.mascot }, addressHandlers);
     if (!state.prefs.mascot) root.querySelector('.pc-pip')?.remove();
   } else if (state.screen === 'connect') {
@@ -224,7 +224,7 @@ async function act(id) {
 }
 function tray() {
   const p = state.queue.length && state.payload ? projected(state.payload, state.queue) : state.payload;
-  const b = state.session?.signedIn || state.demo ? badge(p, now()) : { text: '', tone: 'neutral', title: 'Pulse · sign in to check in' };
+  const b = state.session?.signedIn || state.demo ? badge(p, now()) : { text: '', tone: 'neutral', title: 'Vitals OS · sign in to check in' };
   const key = JSON.stringify(b);
   if (key !== state.lastTray) { state.lastTray = key; void invoke('set_tray', { text: b.text, tone: b.tone, title: b.title }).catch(() => {}); }
   // The tray menu carries the same one-click actions as the panel (Check in, Break, Back, Check out).
@@ -251,7 +251,7 @@ function remind() {
 // ---------------------------------------------------------------------------------------------------- sign-in
 const connectHandlers = {
   async onPair() {
-    state.connect = { phase: 'start', busy: true, message: 'Opening Pulse in your browser…' }; render();
+    state.connect = { phase: 'start', busy: true, message: 'Opening Vitals OS in your browser…' }; render();
     try {
       const started = await invoke('companion_pair_start', { expectedPerson: store.get('expectedPerson', null), base: state.session?.base });
       state.connect = { phase: 'code', code: started.code, url: started.verifyUrl, message: 'Waiting for your approval…' }; render();

@@ -23,8 +23,9 @@ test('real quick panel keeps update actions visible and checks automatically', a
     } catch { res.writeHead(404).end(); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const browser = await playwright.chromium.launch();
+  let browser;
   try {
+    browser = await playwright.chromium.launch();
     for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({ viewport: { width: 360, height: 460 }, colorScheme: theme, reducedMotion: 'reduce' });
       await ctx.addInitScript(() => {
@@ -82,7 +83,7 @@ test('real quick panel keeps update actions visible and checks automatically', a
       }
       await page.getByText("What's new", { exact: true }).click();
       await page.getByRole('button', { name: 'Full release notes', exact: true }).click();
-      await page.getByRole('heading', { name: "What's new in Pulse 1.0.1", exact: true }).waitFor();
+      await page.getByRole('heading', { name: "What's new in Vitals OS 1.0.1", exact: true }).waitFor();
       await assertActions();
       await page.getByRole('button', { name: 'Back to today', exact: true }).click();
       if (process.env.PULSE_UPDATE_SCREENSHOT_DIR) {
@@ -103,8 +104,8 @@ test('real quick panel keeps update actions visible and checks automatically', a
         await settings.goto(`http://127.0.0.1:${server.address().port}/settings.html#updates`);
         await settings.getByText('Update ready', { exact: true }).waitFor();
         assert.equal(await settings.evaluate(() => window.__calls.some(([cmd]) => cmd === 'update_check')), false, 'Settings consumes the automatic result instead of invalidating the native prepared bundle');
-        await settings.evaluate(() => window.__handlers['pulse:update-state']({ payload: { channel: 'test', status: 'Pulse is up to date', running: false, version: null } }));
-        await settings.getByText('Pulse is up to date', { exact: true }).waitFor();
+        await settings.evaluate(() => window.__handlers['pulse:update-state']({ payload: { channel: 'test', status: 'Vitals OS is up to date', running: false, version: null } }));
+        await settings.getByText('Vitals OS is up to date', { exact: true }).waitFor();
         await settings.getByRole('button', { name: 'Check now', exact: true }).click();
         await settings.evaluate(() => window.__handlers['pulse:update-state']({ payload: { channel: 'test', status: 'Update ready', running: false, version: '1.0.1' } }));
         await settings.getByRole('button', { name: 'Install and restart', exact: true }).waitFor();
@@ -112,5 +113,10 @@ test('real quick panel keeps update actions visible and checks automatically', a
       }
       await ctx.close();
     }
-  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+  } finally {
+    try { await browser?.close(); } finally {
+      server.closeAllConnections();
+      await new Promise(r => server.close(r));
+    }
+  }
 });

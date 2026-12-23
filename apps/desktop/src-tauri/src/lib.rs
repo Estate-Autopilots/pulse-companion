@@ -68,7 +68,7 @@ fn start_secure_stores(app: &AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         let quiet = quiet_keychain();
         store_app.state::<Companion>().restore_saved_session();
-        let opened = store_app.path().app_local_data_dir().map_err(|_| "Pulse could not open saved work settings".to_string())
+        let opened = store_app.path().app_local_data_dir().map_err(|_| "Vitals OS could not open saved work settings".to_string())
             .and_then(|path| Tracker::open(path.join("native-tracker.bin")));
         drop(quiet);
         match opened {
@@ -93,7 +93,7 @@ fn start_secure_stores(app: &AppHandle) {
 
 fn ready_tracker(app: &AppHandle) -> Result<Tracker, String> {
     app.try_state::<Tracker>().map(|tracker| tracker.inner().clone())
-        .ok_or_else(|| "Pulse is still opening your saved work settings. Try again in a moment.".into())
+        .ok_or_else(|| "Vitals OS is still opening your saved work settings. Try again in a moment.".into())
 }
 
 // ------------------------------------------------------------------------------------------------ the panel
@@ -201,7 +201,7 @@ pub(crate) fn deep_link(app: &AppHandle, raw: &str) {
     }
 }
 
-/// A launch from the Start menu, Dock, Finder or a second instance: the Pulse window, unless asked otherwise.
+/// A launch from the Start menu, Dock, Finder or a second instance: the Vitals OS window, unless asked otherwise.
 fn launched(app: &AppHandle, args: &[String]) {
     if let Some(link) = args.iter().find(|a| a.starts_with("pulse://")) { deep_link(app, link); return; }
     if args.iter().any(|a| a == "--panel" || a == "--pinned") { show_panel(app); return; }
@@ -219,12 +219,12 @@ async fn companion_request(app: AppHandle, path: String, body: Option<Value>) ->
     if !path.chars().all(|c| c.is_ascii_alphanumeric() || "/-?=&%:._".contains(c)) { return Err(companion::CallError::default().text()); }
     {
         let gate_state = app.state::<Gate>(); let mut gate = gate_state.0.lock().unwrap();
-        if gate.1 { return Err("Pulse is installing an update. Try again after restart.".into()); }
+        if gate.1 { return Err("Vitals OS is installing an update. Try again after restart.".into()); }
         gate.0 += 1;
     }
     let request_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || request_app.state::<Companion>().request(&path, body).map_err(err))
-        .await.map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string());
+        .await.map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string());
     app.state::<Gate>().0.lock().unwrap().0 -= 1;
     result?
 }
@@ -233,7 +233,7 @@ async fn companion_request(app: AppHandle, path: String, body: Option<Value>) ->
 async fn companion_pair_start(app: AppHandle, base: String, expected_person: Option<String>) -> Result<Value, String> {
     let started = tauri::async_runtime::spawn_blocking(move || app.state::<Companion>().pair_start(&base).map_err(err))
         .await
-        .map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string())??;
+        .map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string())??;
     if let Some(url) = started["verifyUrl"].as_str() {
         let target=expected_person.filter(|s|s.len()==36&&s.chars().all(|c|c.is_ascii_hexdigit()||c=='-')).map(|p|format!("{url}&expected={p}")).unwrap_or_else(||url.to_string());
         let _ = open_url(&target);
@@ -246,7 +246,7 @@ async fn companion_pair_poll(app: AppHandle) -> Result<Value, String> {
     let poll_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || poll_app.state::<Companion>().pair_poll().map_err(err))
         .await
-        .map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string())??;
+        .map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string())??;
     if result["status"] == "approved" { let _ = app.emit("pulse:signed-in", json!({})); }
     Ok(result)
 }
@@ -254,12 +254,12 @@ async fn companion_pair_poll(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 fn companion_pair_cancel(state: State<'_, Companion>) { state.pair_cancel(); }
 
-/// The session with the company the saved Pulse names before pairing ("Join <company>'s Pulse?").
+/// The session with the company the saved Vitals OS names before pairing ("Join <company> on Vitals OS?").
 #[tauri::command]
 async fn companion_about(app: AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || app.state::<Companion>().about())
         .await
-        .map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string())
+        .map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string())
 }
 
 #[tauri::command]
@@ -269,14 +269,14 @@ async fn companion_password(app: AppHandle, base: String, username: String, pass
         match code.filter(|c| !c.trim().is_empty()) { Some(code) => c.two_step(code.trim()), None => c.password(&base, &username, &password) }.map_err(err)
     })
     .await
-    .map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string())?
+    .map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string())?
 }
 
-/// "Your Pulse address" on first run or in Settings. Moving to another server drops the old server's queued work,
-/// then signs this computer and the Pulse window out of it, before the new address is saved.
+/// "Your Vitals OS address" on first run or in Settings. Moving to another server drops the old server's queued work,
+/// then signs this computer and the Vitals OS window out of it, before the new address is saved.
 #[tauri::command]
 async fn companion_address_set(app: AppHandle, address: String) -> Result<Value, String> {
-    if app.state::<Gate>().0.lock().unwrap().1 { return Err("Wait for Pulse to finish installing".into()); }
+    if app.state::<Gate>().0.lock().unwrap().1 { return Err("Wait for Vitals OS to finish installing".into()); }
     let work = app.clone();
     let (session, left) = tauri::async_runtime::spawn_blocking(move || {
         let mut left = false;
@@ -289,7 +289,7 @@ async fn companion_address_set(app: AppHandle, address: String) -> Result<Value,
         Ok::<_, String>((session, left))
     })
     .await
-    .map_err(|_| "{\"message\":\"Pulse request interrupted\"}".to_string())??;
+    .map_err(|_| "{\"message\":\"Vitals OS request interrupted\"}".to_string())??;
     if left { let _ = app.emit("pulse:signed-out", json!({})); }
     let _ = app.emit("pulse:address", json!({}));
     Ok(session)
@@ -297,7 +297,7 @@ async fn companion_address_set(app: AppHandle, address: String) -> Result<Value,
 
 #[tauri::command]
 async fn companion_sign_out(app: AppHandle) -> Result<Value, String> {
-    if app.state::<Gate>().0.lock().unwrap().1 { return Err("Wait for Pulse to finish installing".into()); }
+    if app.state::<Gate>().0.lock().unwrap().1 { return Err("Wait for Vitals OS to finish installing".into()); }
     let out_app = app.clone();
     let session = tauri::async_runtime::spawn_blocking(move || out_app.state::<Companion>().sign_out())
         .await
@@ -307,7 +307,7 @@ async fn companion_sign_out(app: AppHandle) -> Result<Value, String> {
     Ok(session)
 }
 
-/// "Open in Pulse" links open in the Pulse window; the browser stays available from the menus.
+/// "Open in Vitals OS" links open in the Vitals OS window; the browser stays available from the menus.
 #[tauri::command]
 fn open_pulse(app: AppHandle, path: String) -> Result<(), String> {
     appwin::open(&app, Some(appwin::safe_path(&path).unwrap_or_else(|| "/me".into())));
@@ -316,7 +316,7 @@ fn open_pulse(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 fn open_in_browser(state: State<'_, Companion>, path: String) -> Result<(), String> {
     let path = appwin::safe_path(&path).unwrap_or_else(|| "/me".into());
-    let base = state.base().ok_or_else(|| "Enter your Pulse address first".to_string())?;
+    let base = state.base().ok_or_else(|| "Enter your Vitals OS address first".to_string())?;
     open_url(&format!("{}{}", companion::site(&base), path))
 }
 
@@ -338,14 +338,14 @@ fn panel_hide(app: AppHandle) { hide_panel(&app); }
 #[tauri::command]
 fn panel_pin(app: AppHandle, pinned: bool) { app.state::<Mutex<Anchor>>().lock().unwrap().pinned = pinned; }
 
-/// The tray mirrors the day: icon tone, tooltip, and on a Mac the timer next to the icon. The Pulse window's dock or
+/// The tray mirrors the day: icon tone, tooltip, and on a Mac the timer next to the icon. The Vitals OS window's dock or
 /// taskbar badge shows the unread count.
 #[tauri::command]
 fn set_tray(app: AppHandle, text: String, tone: String, title: String) {
     let unread=pings::unread(&app);
     appwin::badge(&app, unread);
     let Some(tray) = app.tray_by_id("pulse") else { return };
-    let (text,tone,title)=if title=="Pulse"&&text.is_empty()&&tone=="neutral"{
+    let (text,tone,title)=if title=="Vitals OS"&&text.is_empty()&&tone=="neutral"{
         app.state::<pings::Pings>().tray.lock().unwrap().clone()
     }else{
         *app.state::<pings::Pings>().tray.lock().unwrap()=(text.clone(),tone.clone(),title.clone());
@@ -363,13 +363,13 @@ fn set_tray(app: AppHandle, text: String, tone: String, title: String) {
         let bytes = match tone.as_str() { "success" => ICON_IN, "info" => ICON_BREAK, "warning" => ICON_ALERT, _ => ICON_IDLE };
         if let Ok(icon) = Image::from_bytes(bytes) { let _ = tray.set_icon(Some(if unread>0{pings::badge_icon(icon,unread)}else{icon})); }
     }
-    let title=if unread>0{format!("Pulse · {unread} unread")}else{title};
+    let title=if unread>0{format!("Vitals OS · {unread} unread")}else{title};
     let _ = tray.set_tooltip(Some(title.chars().take(120).collect::<String>()));
 }
 
 /// A local notification (reminders, finished downloads).
 pub(crate) fn notify_now(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    app.notification().builder().title(title.chars().take(80).collect::<String>()).body(body.chars().take(200).collect::<String>()).show().map_err(|_| "Notifications are turned off for Pulse".to_string())
+    app.notification().builder().title(title.chars().take(80).collect::<String>()).body(body.chars().take(200).collect::<String>()).show().map_err(|_| "Notifications are turned off for Vitals OS".to_string())
 }
 #[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> { notify_now(&app, &title, &body) }
@@ -380,7 +380,7 @@ fn autostart_get(app: AppHandle) -> bool { app.autolaunch().is_enabled().unwrap_
 #[tauri::command]
 fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, String> {
     let manager = app.autolaunch();
-    if enabled { manager.enable() } else { manager.disable() }.map_err(|_| "Your computer did not allow Pulse to change this".to_string())?;
+    if enabled { manager.enable() } else { manager.disable() }.map_err(|_| "Your computer did not allow Vitals OS to change this".to_string())?;
     Ok(manager.is_enabled().unwrap_or(enabled))
 }
 
@@ -413,7 +413,7 @@ fn open_os_settings(page: String) -> Result<(), String> {
 #[tauri::command]
 fn open_privacy(app: AppHandle) { show_settings(&app, Some("privacy".into())); }
 
-/// Settings changed something the panel shows (Pip, reminders, theme): tell every Pulse page.
+/// Settings changed something the panel shows (Pip, reminders, theme): tell every Vitals OS page.
 #[tauri::command]
 fn prefs_changed(app: AppHandle) { let _ = app.emit("pulse:prefs", json!({})); }
 
@@ -435,7 +435,7 @@ fn tracker_status(app: AppHandle, core: State<'_, AgentCore>) -> Value {
 #[tauri::command]
 async fn activity_set(app: AppHandle, enabled: bool) -> Result<Value, String> {
     let tracker = ready_tracker(&app)?;
-    let device = app.state::<Companion>().session()["deviceId"].as_str().map(str::to_owned).ok_or("Sign in to Pulse on this computer first")?;
+    let device = app.state::<Companion>().session()["deviceId"].as_str().map(str::to_owned).ok_or("Sign in to Vitals OS on this computer first")?;
     let core = app.state::<AgentCore>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         tracker.configure_delegated(&device, if enabled { vec!["activity_context".into()] } else { vec![] })?;
@@ -473,17 +473,17 @@ async fn tracker_sign_out(app: AppHandle) -> Result<(), String> {
 fn open_workspace(app: AppHandle) -> Result<(), String> { appwin::open(&app, Some("/me".into())); Ok(()) }
 
 // ------------------------------------------------------------------------------------------------ menus
-/// The macOS menu bar for the Pulse window: app, Edit (copy/paste need it), View, Go, Window and Help.
+/// The macOS menu bar for the Vitals OS window: app, Edit (copy/paste need it), View, Go, Window and Help.
 #[cfg(target_os = "macos")]
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
-    let about = PredefinedMenuItem::about(app, Some("About Pulse"), Some(tauri::menu::AboutMetadata { name: Some("Pulse".into()), version: Some(env!("CARGO_PKG_VERSION").into()), copyright: Some("© 2026 Estate Autopilots".into()), ..Default::default() }))?;
-    let pulse = Submenu::with_items(app, "Pulse", true, &[
+    let about = PredefinedMenuItem::about(app, Some("About Vitals OS"), Some(tauri::menu::AboutMetadata { name: Some("Vitals OS".into()), version: Some(env!("CARGO_PKG_VERSION").into()), copyright: Some("© 2026 Estate Autopilots".into()), ..Default::default() }))?;
+    let pulse = Submenu::with_items(app, "Vitals OS", true, &[
         &about, &PredefinedMenuItem::separator(app)?,
         &item("settings", "Settings…", Some("Cmd+,"))?, &item("check-updates", "Check for Updates…", None)?,
         &PredefinedMenuItem::separator(app)?, &PredefinedMenuItem::services(app, None)?, &PredefinedMenuItem::separator(app)?,
-        &PredefinedMenuItem::hide(app, Some("Hide Pulse"))?, &PredefinedMenuItem::hide_others(app, None)?, &PredefinedMenuItem::show_all(app, None)?,
-        &PredefinedMenuItem::separator(app)?, &item("quit", "Quit Pulse", Some("Cmd+Q"))?,
+        &PredefinedMenuItem::hide(app, Some("Hide Vitals OS"))?, &PredefinedMenuItem::hide_others(app, None)?, &PredefinedMenuItem::show_all(app, None)?,
+        &PredefinedMenuItem::separator(app)?, &item("quit", "Quit Vitals OS", Some("Cmd+Q"))?,
     ])?;
     let edit = Submenu::with_items(app, "Edit", true, &[
         &PredefinedMenuItem::undo(app, None)?, &PredefinedMenuItem::redo(app, None)?, &PredefinedMenuItem::separator(app)?,
@@ -501,9 +501,9 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     ])?;
     let window = Submenu::with_items(app, "Window", true, &[
         &PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, Some("Zoom"))?, &PredefinedMenuItem::separator(app)?,
-        &item("panel", "Quick panel  ⌃⌥P", None)?, &item("main", "Pulse window", None)?,
+        &item("panel", "Quick panel  ⌃⌥P", None)?, &item("main", "Vitals OS window", None)?,
     ])?;
-    let help = Submenu::with_items(app, "Help", true, &[&item("feedback", "Send feedback…", None)?, &item("web", "Open Pulse in the browser", None)?])?;
+    let help = Submenu::with_items(app, "Help", true, &[&item("feedback", "Send feedback…", None)?, &item("web", "Open Vitals OS in the browser", None)?])?;
     Menu::with_items(app, &[&pulse, &edit, &view, &go, &window, &help])
 }
 
@@ -518,14 +518,14 @@ fn tray_menu(app: &AppHandle, status: Option<&str>, actions: &[TrayAction]) -> t
         menu.append(&MenuItem::with_id(app, format!("att:{}", action.id), action.label.chars().take(30).collect::<String>(), true, None::<&str>)?)?;
     }
     if status.is_some() || !actions.is_empty() { menu.append(&PredefinedMenuItem::separator(app)?)?; }
-    menu.append(&MenuItem::with_id(app, "main", "Open Pulse", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "main", "Open Vitals OS", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "panel", "Quick panel", true, Some("CmdOrCtrl+Alt+P"))?)?;
-    menu.append(&MenuItem::with_id(app, "web", "Open Pulse in the browser", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "web", "Open Vitals OS in the browser", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "feedback", "Send feedback…", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Quit Pulse", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit Vitals OS", true, None::<&str>)?)?;
     Ok(menu)
 }
 const ATTENDANCE_ACTIONS: [&str; 4] = ["check-in", "break-start", "break-end", "check-out"];
@@ -604,7 +604,7 @@ pub fn run() {
 
             // The quick panel: small, frameless, above other windows, out of the taskbar.
             let win = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html".into()))
-                .title("Pulse")
+                .title("Vitals OS")
                 .inner_size(PANEL_WIDTH, 460.0)
                 .resizable(false)
                 .maximizable(false)
@@ -633,7 +633,7 @@ pub fn run() {
             TrayIconBuilder::with_id("pulse")
                 .icon(icon)
                 .icon_as_template(cfg!(target_os = "macos"))
-                .tooltip("Pulse")
+                .tooltip("Vitals OS")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {
@@ -652,7 +652,7 @@ pub fn run() {
             let _ = app.global_shortcut().register(register);
             // --pinned keeps the panel open (screenshots on build runners and demos); --autostart stays in the tray;
             // an update restart and the updater acceptance show the panel as before; any other launch opens the
-            // Pulse window (or the pulse:// link it was opened with).
+            // Vitals OS window (or the pulse:// link it was opened with).
             let args: Vec<String> = std::env::args().collect();
             if args.iter().any(|a| a == "--pinned") { app.state::<Mutex<Anchor>>().lock().unwrap().pinned = true; }
             if let Some(section) = args.iter().find_map(|a| a.strip_prefix("--settings=")) {
@@ -714,11 +714,11 @@ pub fn run() {
             open_workspace
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Pulse")
+        .expect("error while building Vitals OS")
         .run(|app, event| match event {
-            // Closing the last window keeps Pulse in the tray.
+            // Closing the last window keeps Vitals OS in the tray.
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-            // Dock icon or a second open from Finder: the Pulse window.
+            // Dock icon or a second open from Finder: the Vitals OS window.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => appwin::open(app, None),
             #[cfg(target_os = "macos")]

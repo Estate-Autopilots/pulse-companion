@@ -1,4 +1,4 @@
-// Browser pairing in the quick panel and the Pulse window: "Join <company>'s Pulse?" before the code is requested,
+// Browser pairing in the quick panel and the Vitals OS window: "Join <company> on Vitals OS?" before the code is requested,
 // then the poll at the server's interval until the person, and the company's admin if it asks for that, approve.
 import { addressHost, failure } from './address.js';
 
@@ -6,9 +6,9 @@ export const ADMIN_WAIT = 'Approved by you. Waiting for your admin to approve th
 export const ADMIN_DENIED = 'Your admin did not approve this computer. Nothing was signed in.';
 const EXPIRED = 'The code expired. Start again when you’re ready.';
 
-/** "Northwind Studio’s Pulse", or "Pulse at pulse.example.com" for an older Pulse that does not name its company. */
+/** "Northwind Studio on Vitals OS", or "Vitals OS at pulse.example.com" for an older server that does not name its company. */
 export function place(session) {
-  return session?.company ? `${session.company}’s Pulse` : `Pulse at ${addressHost(session?.base)}`;
+  return session?.company ? `${session.company} on Vitals OS` : `Vitals OS at ${addressHost(session?.base)}`;
 }
 
 /** The company name for a saved address, asked once per address and window; null when the server does not say. */

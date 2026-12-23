@@ -1,4 +1,4 @@
-// Small time helpers. Pulse attendance runs on the organisation's clock (India), so every client turns the server's
+// Small time helpers. Vitals OS attendance runs on the organisation's clock (India), so every client turns the server's
 // offset into local wall time instead of trusting the device's own time zone.
 
 const pad = (n) => String(n).padStart(2, '0');
