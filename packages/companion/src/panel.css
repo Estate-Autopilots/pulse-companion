@@ -38,13 +38,11 @@
 .pc-hello { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .pc-greet { margin: 0; color: var(--pc-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-title { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 650; letter-spacing: -.012em; }
-.pc-chip { display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin-top: 4px; padding: 2px 10px 2px 8px; border-radius: 999px;
+.pc-chip { display: inline-flex; align-items: center; justify-self: start; margin-top: 4px; padding: 2px 10px; border-radius: 999px;
   background: var(--pc-subtle); color: var(--pc-muted); font-size: 12px; font-weight: 560; }
-.pc-chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pc-chip[data-tone="success"] { color: var(--pc-success); background: color-mix(in srgb, var(--pc-success) 12%, transparent); }
 .pc-chip[data-tone="warning"] { color: var(--pc-warning); background: color-mix(in srgb, var(--pc-warning) 13%, transparent); }
 .pc-chip[data-tone="info"] { color: var(--pc-info); background: color-mix(in srgb, var(--pc-info) 12%, transparent); }
-.pc-chip[data-tone="success"] i { animation: pc-dot 2s ease-in-out infinite; }
 .pc-tools { display: flex; gap: 2px; align-self: flex-start; margin: -6px -8px 0 0; }
 .pc-tool { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--pc-muted); cursor: pointer; }
 .pc-tool:hover { background: var(--pc-hover); color: var(--pc-text); }
@@ -88,7 +86,6 @@
 .pc-compact .pc-title { font-size: 16px; }
 .pc-enter { animation: pc-enter .32s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes pc-enter { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes pc-dot { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes pc-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .pc-update { max-height: 220px; overflow-y: auto; margin: 0 16px 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--pc-action) 30%, var(--pc-border)); border-radius: 14px;
@@ -204,7 +201,7 @@
 .pc-composer-status:empty { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc-enter, .pc-chip i, .pc-empty, .pc-bubble, .pc-banner { animation: none !important; }
+  .pc-enter, .pc-empty, .pc-bubble, .pc-banner { animation: none !important; }
   .pc-btn, .pc-tab, .pc-mode, .pc-row, .pc-send, .pc-pin { transition: none; }
 }
 

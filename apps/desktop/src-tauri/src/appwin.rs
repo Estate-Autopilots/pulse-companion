@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
-    sync::{atomic::{AtomicBool, Ordering}, Mutex},
+    sync::{atomic::{AtomicBool, AtomicU8, Ordering}, Mutex},
     time::{Duration, Instant},
 };
 use tauri::{
@@ -26,6 +26,10 @@ pub struct AppWindow {
     exchanging: AtomicBool,
     last_exchange: Mutex<Option<(String, Instant)>>,
     cookie_device: Mutex<Option<String>>,
+    /// What our own pages last said about their look: 0 nothing yet, 1 light, 2 dark.
+    look: AtomicU8,
+    /// The window shows the Vitals OS web app, not one of our own pages.
+    web: AtomicBool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -110,7 +114,8 @@ pub fn open(app: &AppHandle, path: Option<String>) {
         .initialization_script(INIT)
         .on_navigation(move |url| navigation(&nav_handle, url))
         .on_new_window({ let app = app.clone(); move |url, _features| { new_window(&app, &url); NewWindowResponse::Deny } })
-        .on_download({ let app = app.clone(); move |_webview, event| download(&app, event) });
+        .on_download({ let app = app.clone(); move |_webview, event| download(&app, event) })
+        .on_page_load(|win, page| { win.state::<AppWindow>().web.store(!is_local(page.url()), Ordering::Relaxed); paint(&win); });
     #[cfg(target_os = "macos")]
     { builder = builder.title_bar_style(tauri::TitleBarStyle::Transparent).hidden_title(true); }
     #[cfg(windows)]
@@ -154,10 +159,53 @@ fn reveal(app: &AppHandle, win: &WebviewWindow) {
     let _ = win.set_focus();
 }
 
-/// Window background behind the page and, on macOS, the transparent title bar: the Vitals OS canvas colour.
+/// The ground a page stands on. The title bar takes the same colour, so no strip of another colour stands above the page.
+#[derive(Clone, Copy)]
+pub enum Ground { Own, Settings, Web }
+
+pub fn ground(win: &WebviewWindow, page: Ground, dark: bool) {
+    // Own: src/app.css, Settings: --s-bg in src/settings.css, Web: the web app's canvas.
+    let (r, g, b) = match (page, dark) {
+        (Ground::Web, false) => (246, 246, 250),
+        (Ground::Web, true) => (18, 18, 25),
+        (_, false) => (245, 240, 232),
+        (Ground::Own, true) => (18, 16, 24),
+        (Ground::Settings, true) => (23, 20, 31),
+    };
+    // On macOS the transparent title bar shows this colour; Windows draws its own bar.
+    let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
+    #[cfg(windows)]
+    title_bar(win, (r, g, b), dark);
+}
+
+#[cfg(windows)]
+fn title_bar(win: &WebviewWindow, (r, g, b): (u8, u8, u8), dark: bool) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE};
+    let Ok(hwnd) = win.hwnd() else { return };
+    let colour = |r: u8, g: u8, b: u8| u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
+    let text = if dark { colour(245, 240, 232) } else { colour(29, 27, 38) };
+    for (what, value) in [(DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(dark)), (DWMWA_CAPTION_COLOR, colour(r, g, b)), (DWMWA_TEXT_COLOR, text)] {
+        // Windows 10 does not know the two colours and keeps its own bar.
+        let _ = unsafe { DwmSetWindowAttribute(hwnd, what, (&value as *const u32).cast(), 4) };
+    }
+}
+
+/// The look for a window that opens now: what our pages last said (the person can choose it in Settings), else the system's.
+pub fn is_dark(win: &WebviewWindow) -> bool {
+    match win.state::<AppWindow>().look.load(Ordering::Relaxed) { 1 => false, 2 => true, _ => matches!(win.theme(), Ok(tauri::Theme::Dark)) }
+}
+
 fn paint(win: &WebviewWindow) {
-    let dark = matches!(win.theme(), Ok(tauri::Theme::Dark));
-    let _ = win.set_background_color(Some(if dark { tauri::window::Color(17, 17, 24, 255) } else { tauri::window::Color(246, 246, 250, 255) }));
+    if win.state::<AppWindow>().web.load(Ordering::Relaxed) { ground(win, Ground::Web, matches!(win.theme(), Ok(tauri::Theme::Dark))); } else { ground(win, Ground::Own, is_dark(win)); }
+}
+
+/// Our own pages say on which ground they stand, now and whenever that changes; the title bars follow.
+#[tauri::command]
+pub fn window_ground(window: WebviewWindow, dark: bool) {
+    window.state::<AppWindow>().look.store(if dark { 2 } else { 1 }, Ordering::Relaxed);
+    let app = window.app_handle();
+    if let Some(main) = app.get_webview_window(MAIN) { paint(&main); }
+    if let Some(settings) = app.get_webview_window(crate::SETTINGS) { ground(&settings, Ground::Settings, dark); }
 }
 
 /// Show a state on the bundled app.html (signed out, restoring, offline).

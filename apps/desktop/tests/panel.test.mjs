@@ -48,6 +48,30 @@ test('Settings and the Vitals OS window screens call only registered commands an
   }
 });
 
+test('the title bar has the colour of the page under it: the shell knows the grounds of our pages', async () => {
+  const shell = await read('../src-tauri/src/appwin.rs'), lib = await read('../src-tauri/src/lib.rs'), app = await read('../src/app.css'), settings = await read('../src/settings.css');
+  const colour = (pattern) => { const m = shell.match(pattern); assert.ok(m, String(pattern)); return `#${m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`.toUpperCase(); };
+  const light = colour(/\(_, false\) => \((\d+), (\d+), (\d+)\)/);
+  assert.match(app, new RegExp(`html, body \\{[^}]*background: ${light}`)); assert.match(settings, new RegExp(`--s-bg: ${light}`));
+  assert.match(app, new RegExp(`:root\\[data-theme="dark"\\] body \\{ background: ${colour(/\(Ground::Own, true\) => \((\d+), (\d+), (\d+)\)/)}`));
+  assert.match(settings, new RegExp(`--s-bg: ${colour(/\(Ground::Settings, true\) => \((\d+), (\d+), (\d+)\)/)}`));
+  assert.match(settings, /\.side \{[^}]*background: var\(--s-bg\)/, 'the side column stands on the same ground as the title bar');
+  assert.match(await read('../src/prefs.js'), /invoke\('window_ground', \{ dark \}\)/);
+  assert.match(lib.slice(lib.indexOf('generate_handler![')), /\bappwin::window_ground\b/);
+  for (const page of ['panel.js', 'app.js', 'settings.js']) assert.match(await read(`../src/${page}`), /followGround\(invoke\)/, page);
+});
+
+test('a state is a word, never a dot', async () => {
+  for (const css of ['../../../packages/companion/src/panel.css', '../src/settings.css']) assert.doesNotMatch(await read(css), /\.(pc-chip|status) i\b/, css);
+});
+
+test('the Windows installer takes a copy with the old name along', async () => {
+  const conf = JSON.parse(await read('../src-tauri/tauri.conf.json')), hooks = conf.bundle.windows.nsis.installerHooks;
+  const script = await read(`../src-tauri/${hooks}`);
+  assert.match(script, /!define OLD_NAME "Pulse"/); assert.match(script, /!macro NSIS_HOOK_PREINSTALL/); assert.match(script, /!macro NSIS_HOOK_POSTINSTALL/);
+  assert.equal(conf.productName, 'Vitals OS'); assert.equal(conf.identifier, 'com.pulse.work', 'data and sign-ins of installed copies stay');
+});
+
 test('the old Settings & privacy window is gone and remote Vitals OS pages get no native commands', async () => {
   const rust = await read('../src-tauri/src/lib.rs');
   assert.doesNotMatch(rust, /privacy\.html/);

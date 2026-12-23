@@ -142,3 +142,19 @@ test('blocked Chrome notifications stay explained after a successful feed refres
   assert.equal((await ask({op:'communicationState'})).data.error,null);
  }finally{chrome.notifications.getPermissionLevel=permission;pulse.communications=null;await ask({op:'signOut'});}
 });
+
+test('the packed extension carries every file its panel loads: styles, scripts, fonts and their licence',async()=>{
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util'),{mkdtemp,readFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{fileURLToPath}=await import('node:url');
+ const root=fileURLToPath(new URL('..',import.meta.url)),dir=await mkdtemp(join(tmpdir(),'vitals-extension-'));
+ try{
+  const zip=join(dir,'extension.zip');await promisify(execFile)(process.execPath,[join(root,'scripts/package.mjs'),zip]);
+  const bytes=await readFile(zip),names=new Set();
+  for(let at=bytes.readUInt32LE(bytes.length-6);bytes.readUInt32LE(at)===0x02014b50;){const n=bytes.readUInt16LE(at+28);names.add(bytes.subarray(at+46,at+46+n).toString());at+=46+n+bytes.readUInt16LE(at+30)+bytes.readUInt16LE(at+32);}
+  const page=await readFile(join(root,'popup.html'),'utf8'),loaded=[...page.matchAll(/(?:href|src)="([^"]+)"/g)].map(m=>m[1]);
+  assert.ok(loaded.includes('shared/kit/kit.css'),'the panel has the letters and colours of the phone');
+  const kit=await readFile(join(root,'shared/kit/kit.css'),'utf8'),fonts=[...kit.matchAll(/url\(["']?(?:\.\/)?(fonts\/[^"')]+)/g)].map(m=>`shared/kit/${m[1]}`);
+  assert.ok(fonts.length>=3);
+  for(const file of [...loaded,...fonts,'shared/kit/fonts/OFL.txt','manifest.json'])assert.ok(names.has(file),file);
+  assert.ok(![...names].some(n=>/^(test|scripts)\//.test(n)));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

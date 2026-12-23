@@ -89,6 +89,33 @@ function greeting(minutes, first) {
 }
 
 /**
+ * Watches a day that has not come yet. `trouble(payload, error)` is null while it may still come (three seconds), then
+ * 'offline', or 'failed' when the server answered with a refusal; `later` is called when the three seconds are over.
+ */
+export function createWait(later, { clock = Date.now, limit = 3000 } = {}) {
+  let since = null, timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const reset = () => { stop(); since = null; };
+  return {
+    reset,
+    trouble(payload, error = null) {
+      if (payload) { reset(); return null; }
+      since ??= clock();
+      if (error) { stop(); return error.offline || !error.status ? 'offline' : 'failed'; }
+      const left = limit - (clock() - since);
+      if (left <= 0) return 'offline';
+      timer ??= setTimeout(() => { timer = null; later(); }, left + 10);
+      return null;
+    },
+  };
+}
+
+/** What a surface draws instead of a day that does not come: one sentence and one way out (the action "retry"). */
+export function troubleView(trouble) {
+  return { ...deriveView(null), state: 'trouble', title: trouble === 'offline' ? 'No connection' : 'Your day did not load', chip: null, actions: [{ id: 'retry', label: 'Try again', primary: true }] };
+}
+
+/**
  * Everything a surface needs to draw the companion at instant `at` (milliseconds on the server's clock).
  * `options.celebrate` forces the celebration pose (set briefly after a milestone check-in).
  */

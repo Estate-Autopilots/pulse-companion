@@ -36,6 +36,8 @@ const ICON_TEMPLATE: &[u8] = include_bytes!("../icons/tray-template.png");
 const PANEL: &str = "panel";
 const SETTINGS: &str = "settings";
 const PANEL_WIDTH: f64 = 380.0;
+#[cfg(target_os = "macos")]
+const PANEL_CORNER: f64 = 12.0;
 const MARGIN: f64 = 14.0;
 
 /// Where the panel opens: under the tray icon on a Mac, above the bottom-right corner on Windows.
@@ -131,10 +133,54 @@ pub(crate) fn show_panel(app: &AppHandle) {
     place(app, &win);
     app.state::<Mutex<Anchor>>().lock().unwrap().shown_at = Some(Instant::now());
     let _ = win.show();
+    #[cfg(target_os = "macos")]
+    refresh_shadow(&win);
     let _ = win.unminimize();
     let _ = win.set_focus();
     let _ = win.eval("window.pulsePanel?.shown()");
 }
+
+/// The quick panel has no title bar, so nothing gives it the round corners of the system's own panels. On a Mac the
+/// window is clear and its content is cut round; the system draws the shadow around what is left.
+#[cfg(target_os = "macos")]
+fn round_panel(win: &WebviewWindow) {
+    use objc2::{class, msg_send, runtime::AnyObject};
+    let Ok(ptr) = win.ns_window() else { return };
+    let window: *mut AnyObject = ptr.cast();
+    unsafe {
+        let clear: *mut AnyObject = msg_send![class!(NSColor), clearColor];
+        let _: () = msg_send![window, setOpaque: false];
+        let _: () = msg_send![window, setBackgroundColor: clear];
+        let content: *mut AnyObject = msg_send![window, contentView];
+        if content.is_null() { return; }
+        let _: () = msg_send![content, setWantsLayer: true];
+        let layer: *mut AnyObject = msg_send![content, layer];
+        if layer.is_null() { return; }
+        let _: () = msg_send![layer, setCornerRadius: PANEL_CORNER];
+        let _: () = msg_send![layer, setMasksToBounds: true];
+        let _: () = msg_send![window, invalidateShadow];
+    }
+}
+/// The shadow follows the panel's outline only when it is drawn again after the panel appeared or changed its height.
+#[cfg(target_os = "macos")]
+fn refresh_shadow(win: &WebviewWindow) {
+    let panel = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        let Ok(ptr) = panel.ns_window() else { return };
+        let window: *mut objc2::runtime::AnyObject = ptr.cast();
+        let _: () = unsafe { objc2::msg_send![window, invalidateShadow] };
+    });
+}
+/// Windows 11 rounds the corners itself when it is asked to; Windows 10 has square windows.
+#[cfg(windows)]
+fn round_panel(win: &WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+    let Ok(hwnd) = win.hwnd() else { return };
+    let round: i32 = DWMWCP_ROUND.0;
+    let _ = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&round as *const i32).cast(), 4) };
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+fn round_panel(_: &WebviewWindow) {}
 
 fn hide_panel(app: &AppHandle) {
     if let Some(win) = panel(app) {
@@ -184,8 +230,9 @@ pub(crate) fn show_settings(app: &AppHandle, section: Option<String>) {
     #[cfg(windows)]
     { builder = builder.effects(tauri::utils::config::WindowEffectsConfig { effects: vec![tauri::window::Effect::Mica], ..Default::default() }); }
     if let Ok(window) = builder.build() {
-        let dark = matches!(window.theme(), Ok(tauri::Theme::Dark));
-        let _ = window.set_background_color(Some(if dark { tauri::window::Color(26, 26, 36, 255) } else { tauri::window::Color(250, 250, 252, 255) }));
+        appwin::ground(&window, appwin::Ground::Settings, appwin::is_dark(&window));
+        let sheet = window.clone();
+        window.on_window_event(move |event| if let WindowEvent::ThemeChanged(_) = event { appwin::ground(&sheet, appwin::Ground::Settings, appwin::is_dark(&sheet)); });
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -615,8 +662,11 @@ pub fn run() {
                 .shadow(true)
                 .visible(false)
                 .build()?;
+            round_panel(&win);
             let handle = app.handle().clone();
             win.on_window_event(move |event| {
+                #[cfg(target_os = "macos")]
+                if let (WindowEvent::Resized(_), Some(win)) = (event, panel(&handle)) { refresh_shadow(&win); }
                 if let WindowEvent::Focused(false) = event {
                     // Windows can report a focus change while the web view first appears; give the panel a moment.
                     let (pinned, settling) = { let a = handle.state::<Mutex<Anchor>>(); let a = a.lock().unwrap(); (a.pinned, a.shown_at.is_some_and(|t| t.elapsed() < Duration::from_millis(1200))) };
@@ -702,6 +752,7 @@ pub fn run() {
             appwin::open_app,
             appwin::app_window_state,
             appwin::app_window_go,
+            appwin::window_ground,
             presence::presence_status,
             presence::presence_check,
             agent_status,

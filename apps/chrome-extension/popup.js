@@ -1,6 +1,6 @@
 // The toolbar popup: the same companion panel as the desktop app and the web widget. It only renders; every Vitals OS
 // call goes through the background worker (companion-worker.js).
-import { applyLocal, deriveView, prefsWith } from './shared/index.js';
+import { applyLocal, createWait, deriveView, prefsWith, troubleView } from './shared/index.js';
 import { UpdateController, parseManifest, newer } from './shared/updates.js';
 import { updateCard } from './shared/update-card.js';
 import { mountCommunications } from './shared/communications.js';
@@ -19,12 +19,14 @@ const communications=mountCommunications(root,{
   onSwitch:()=>void ask({op:'signOut'}).then(load),platform:'chrome',
 });
 const panel = mountPanel(communications.todayHost, {
-  onAction: (id) => void act(id),
+  onAction: (id) => void (id === 'retry' ? again() : act(id)),
   onMode: (m) => { state.mode = m; localStorage.setItem('pulse.mode', m); render(); },
   onOpen: (href) => void chrome.tabs.create({ url: new URL(href, new URL(state.s?.base ?? 'https://app.vitalsos.ai').origin).href }),
   onTool: (t) => { if (t === 'settings') { state.screen = 'settings'; render(); } else window.close(); },
 });
 const now = () => Date.now() + (state.s?.day?.offset ?? 0);
+const wait = createWait(() => render());
+let early = null, asked = 0, answered = 0; // the panel before the background worker has said anything; calls to it, and the newest one answered
 
 const updateContext = () => ({ signedIn: !!state.s?.signedIn, demo: !!state.s?.demo, busy: state.busy, pending: !!state.s?.day?.queued, payload: state.s?.day?.payload });
 const updates = new UpdateController({ check: async () => {
@@ -44,13 +46,19 @@ function showUpdate() {
 function render() {
   const s = state.s;
   const prefs = s?.prefs ?? prefsWith({});
-  if (!s || state.screen === 'settings') { if (s) { renderSettings(prefs); showUpdate(); } return; }
+  if (!s) {
+    const trouble = wait.trouble(null);
+    early ??= mountPanel(root.appendChild(document.createElement('div')), { onAction: () => again(), onOpen: (href) => void chrome.tabs.create({ url: `https://app.vitalsos.ai${href}` }) });
+    early.render(trouble ? troubleView(trouble) : deriveView(null));
+    return;
+  }
+  if (state.screen === 'settings') { renderSettings(prefs); showUpdate(); return; }
   if (!s.signedIn) {
     const pair = s.pair && s.pair.status === 'pending' ? s.pair : null;
     const model = pair ? { phase: 'code', code: pair.code, message: 'Waiting for your approval… you can close this popup.' }
       : s.pair?.status && s.pair.status !== 'pending' ? { phase: 'error', message: s.pair.status === 'denied' ? 'Not approved. Nothing was signed in.' : s.pair.message ?? 'The code expired. Start again when you’re ready.' }
         : state.connect;
-    renderConnect(root, { ...model, still: !prefs.mascot }, {
+    renderConnect(root, { ...model, still: !prefs.mascot, place: `Vitals OS at ${new URL(s.base ?? 'https://app.vitalsos.ai').host}` }, {
       onPair: () => void pair_(),
       onOpenUrl: () => { if (s.pair?.url) void chrome.tabs.create({ url: s.pair.url }); },
       onCancel: () => void ask({ op: 'cancelPair' }).then(load),
@@ -58,13 +66,13 @@ function render() {
     });
     return;
   }
-  const p = s.day?.payload ?? null;
+  const p = s.day?.payload ?? null, trouble = wait.trouble(p, s.error);
   communications.attach();
   if(s.communications)communications.snapshot(s.communications);
   if(s.pingError)communications.status(s.pingError);
   panel.reset();
-  panel.render(deriveView(p, now(), { celebrate: state.celebrate }), {
-    busy: state.busy, status: state.status?.text ?? (s.demo ? 'Demo · nothing is saved' : s.error ? s.error.message : undefined), statusTone: state.status?.tone ?? (s.error ? 'warning' : undefined),
+  panel.render(trouble ? troubleView(trouble) : deriveView(p, now(), { celebrate: state.celebrate }), {
+    busy: state.busy, status: trouble === 'offline' ? undefined : state.status?.text ?? (s.demo ? 'Demo · nothing is saved' : s.error ? s.error.message : undefined), statusTone: state.status?.tone ?? (s.error ? 'warning' : undefined),
     mode: state.mode ?? p?.shift?.mode ?? 'office', showPip: prefs.mascot,
     tools: [{ id: 'settings', label: 'Settings', icon: 'settings' }, { id: 'close', label: 'Close', icon: 'close' }],
   });
@@ -118,9 +126,15 @@ function renderSettings(prefs) {
   root.replaceChildren(wrap);
 }
 
+function again() { wait.reset(); state.status = null; if (state.s) delete state.s.error; render(); void load(true); }
 async function load(force = false) {
-  const before = !!state.s?.signedIn; const beforeDemo = !!state.s?.demo;
-  try { state.s = await ask({ op: 'state', force }); } catch (e) { state.s = { signedIn: false, prefs: prefsWith({}) }; state.connect = { phase: 'error', message: e.message }; }
+  const before = !!state.s?.signedIn; const beforeDemo = !!state.s?.demo; const turn = ++asked;
+  let next, failed = null;
+  try { next = await ask({ op: 'state', force }); } catch (e) { failed = e; }
+  if (turn < answered) return; // a later question was answered already
+  answered = turn;
+  if (failed) { next = { signedIn: false, prefs: prefsWith({}) }; state.connect = { phase: 'error', message: failed.message }; }
+  state.s = next;
   if (before !== !!state.s?.signedIn || beforeDemo !== !!state.s?.demo) updates.reset();
   render();
   void updates.poll(updateContext());
@@ -145,8 +159,9 @@ async function act(id) {
   finally { state.busy = false; render(); }
 }
 
-setInterval(() => { if (state.screen === 'day' && state.s?.day) panel.tick(deriveView(state.s.day.payload, now(), { celebrate: state.celebrate })); }, 1000);
+setInterval(() => { if (state.screen === 'day' && state.s?.day?.payload) panel.tick(deriveView(state.s.day.payload, now(), { celebrate: state.celebrate })); }, 1000);
 setInterval(() => { if (state.s && !state.s.signedIn && state.s.pair) void load(); }, 3000);
+setTimeout(() => { if (!state.s) render(); }, 150); // an answer that comes at once needs no waiting panel before it
 void load(true);
 
 setInterval(() => { void updates.poll(updateContext()); showUpdate(); }, 60000);

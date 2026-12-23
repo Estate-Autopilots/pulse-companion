@@ -89,6 +89,10 @@ test('a fresh computer asks for its Vitals OS address before sign-in, in the pan
     await page.getByRole('heading', { name: 'Your Vitals OS address' }).waitFor();
     const sign = page.getByRole('button', { name: 'Sign in with your Vitals OS account' });
     assert.equal(await sign.count(), 0, 'no sign-in before an address passes the probe');
+    const field = page.getByRole('textbox', { name: 'Vitals OS address' });
+    assert.equal(await field.inputValue(), 'app.vitalsos.ai', 'nobody has to know the address');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Continue', 'Enter alone goes on');
+    await field.fill(''); assert.equal(await field.getAttribute('placeholder'), 'https://app.vitalsos.ai', 'an emptied field shows what belongs there');
     await page.getByRole('textbox', { name: 'Vitals OS address' }).fill('  https://example.com ');
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('alert').getByText(NOT_PULSE).waitFor();
@@ -150,6 +154,16 @@ test('a fresh computer asks for its Vitals OS address before sign-in, in the pan
     assert.deepEqual(errors, []);
     await ctx.close();
   }
+}));
+
+test('the first step is one click: the usual address stands there already', () => withBrowser(async (browser, url) => {
+  const ctx = await browser.newContext({ viewport: { width: 380, height: 720 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(bridge, {});
+  const page = await ctx.newPage(); await page.goto(url);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Sign in with your Vitals OS account' }).waitFor();
+  assert.deepEqual(await calls(page, 'companion_address_set'), [{ address: 'app.vitalsos.ai' }]);
+  await ctx.close();
 }));
 
 test('the panel asks to join Northwind Studio on Vitals OS before the code, then waits for the admin through a restart', () => withBrowser(async (browser, url) => {

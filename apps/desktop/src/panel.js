@@ -1,14 +1,14 @@
 // The desktop quick panel (Windows tray / Mac menu bar). Uses the shared companion core; the Rust side keeps
 // the device credential, talks to Vitals OS, positions the window, shows notifications and drives the tray.
 // Settings live in their own window (settings.html); the full Vitals OS opens in the Vitals OS window.
-import { applyLocal, badge, celebration, clockOffset, deriveView, demoClient, dueReminders, prefsWith, shouldPopUp, projected } from './companion/index.js';
+import { applyLocal, badge, celebration, clockOffset, createWait, deriveView, demoClient, dueReminders, prefsWith, shouldPopUp, projected, troubleView } from './companion/index.js';
 import { DesktopSession } from './companion/desktop-session.js';
 import { UpdateController, canOfferUpdate } from './companion/updates.js';
 import { updateCard } from './update-card.js';
 import { mountCommunications } from './companion/communications.js';
 import { mountPanel, renderConnect } from './companion/panel.js';
 import { mountFeatures } from './companion/features.js';
-import { applyTheme, store } from './prefs.js';
+import { applyTheme, followGround, store } from './prefs.js';
 import { addressHost, renderAddress, saveAddress } from './address.js';
 import { ADMIN_WAIT, follow, learnCompany, place } from './pairing.js';
 import { DEMO_CONVERSATION, demoCall, demoSnapshot } from './demo-comms.js';
@@ -22,7 +22,7 @@ const state = {
   connect: { phase: 'start' }, address: {}, prefs: prefsWith(store.get('prefs', {})), mode: store.get('mode', null), queue: [], legacyQueue: store.get('queue', []).length > 0,
   shown: new Set(store.get('shown', [])), info: { version: '', shortcut: 'Ctrl+Alt+P' }, lastTray: '', lastTrayMenu: '', stopPoll: () => {},
 };
-applyTheme();
+applyTheme(); followGround(invoke);
 const communications = mountCommunications(root, {
   call: (path, body) => state.demo ? demoCall(path, body) : invoke('companion_request', { path, body: body ?? null }).catch((e) => { throw failure(e); }),
   onFixPings: () => void invoke('companion_ping_fix').then((r) => { communications.pingIssue(r?.ok ? null : r?.message ?? null); if (r?.ok) communications.status('Pings are on.', { transient: true }); }).catch((e) => communications.status(failure(e).message)),
@@ -42,11 +42,12 @@ const features = mountFeatures(featuresHost, {
   onOpen: (href) => void invoke('open_pulse', { path: href }),
 });
 const panel = mountPanel(panelHost, {
-  onAction: (id) => void act(id),
+  onAction: (id) => void (id === 'retry' ? refresh(true) : act(id)),
   onMode: (mode) => { state.mode = mode; store.set('mode', mode); render(); },
   onOpen: (href) => { recovery.notice = null; try { recovery.save(); } catch {} state.status = null; void invoke('open_pulse', { path: href }); render(); },
   onTool: () => {},
 });
+const wait = createWait(() => render());
 
 const updateContext = () => ({ signedIn: !!state.session?.signedIn, demo: !!state.demo, busy: state.busy || state.installing, pending: state.queue.length > 0 || state.syncing, payload: state.payload });
 const updates = new UpdateController({ check: () => invoke('update_check', { channel: store.get('updateChannel', 'test') }), prepare: () => invoke('update_prepare'), clock: Date.now, changed: () => updateUi() });
@@ -86,19 +87,20 @@ function restoreAttendance(session) {
   state.queue = recovery.queue; state.payload = recovery.payload;
   state.offset = recovery.offset;
 }
-function connectionStatus() {
+/** One line under the day: how fresh it is. `trouble`: the panel already says that there is no day, so only its age is left. */
+function connectionStatus(trouble) {
   const row = Object.assign(document.createElement('div'), { className: 'connect-foot connection-status' });
   const stamp = recovery.confirmedAt ? new Date(recovery.confirmedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
-  const text = state.demo ? 'Demo · nothing is saved' : `${recovery.error ? 'Connection interrupted' : recovery.fresh ? 'Connected' : stamp ? 'Saved update' : 'Connecting'} · ${stamp ? `last confirmed ${stamp}` : 'no confirmed update yet'}${state.queue.length ? ` · ${state.queue.length} pending` : ''}`;
+  const text = state.demo ? 'Demo · nothing is saved' : trouble ? (stamp ? `Last confirmed ${stamp}` : '') : `${recovery.error ? 'Connection interrupted' : recovery.fresh ? 'Connected' : stamp ? 'Saved update' : 'Connecting'} · ${stamp ? `last confirmed ${stamp}` : 'no confirmed update yet'}${state.queue.length ? ` · ${state.queue.length} pending` : ''}`;
   if (state.legacyQueue && !state.demo) {
     const review = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Review earlier taps on My desk' });
     review.addEventListener('click', () => void invoke('open_pulse', { path: '/me?tab=attendance' }));
     row.append(review);
   }
-  row.append(Object.assign(document.createElement('span'), { textContent: text }));
-  if (!state.demo) {
-    const retry = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Retry', disabled: state.busy || state.syncing });
-    retry.addEventListener('click', () => void refresh()); row.append(retry);
+  if (text) row.append(Object.assign(document.createElement('span'), { textContent: text }));
+  if (!state.demo && !trouble) {
+    const retry = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Try again', disabled: state.busy });
+    retry.addEventListener('click', () => void refresh(true)); row.append(retry);
   }
   return row;
 }
@@ -114,7 +116,7 @@ function card(title, text, live = true) {
   return node;
 }
 function render() {
-  if (state.session?.restoring) {
+  if (state.session?.restoring && !state.demo) {
     root.replaceChildren(card('Opening your saved sign-in…', 'Your account stays protected on this computer. This takes a moment.'));
   } else if (state.screen === 'update-notes' && updates.candidate) {
     const notes = card(`What's new in Vitals OS ${updates.candidate.version}`, updates.candidate.notes, false);
@@ -139,13 +141,16 @@ function render() {
     if (!state.prefs.mascot) root.querySelector('.pc-pip')?.remove();
   } else {
     const p = state.queue.length && state.payload ? projected(state.payload, state.queue) : state.payload;
+    const trouble = state.demo ? null : wait.trouble(p, state.syncing ? null : recovery.error);
+    const saved = state.queue.length ? `${state.queue.length} saved on this computer · will sync` : undefined;
+    const said = trouble === 'offline' ? null : state.status; // "No connection" says it already
     communications.attach();
     panel.reset();
-    panel.render(deriveView(p, now(), { celebrate: state.celebrate }), {
-      busy: state.busy || state.syncing || state.installing, status: state.status?.text ?? (state.demo ? 'Demo · nothing is saved' : state.queue.length ? `${state.queue.length} saved on this computer · will sync` : undefined),
-      statusTone: state.status?.tone, mode: state.mode ?? p?.shift?.mode ?? 'office', showPip: state.prefs.mascot, openLabel: 'Open My desk',
+    panel.render(trouble ? troubleView(trouble) : deriveView(p, now(), { celebrate: state.celebrate }), {
+      busy: state.busy || state.syncing || state.installing, status: said?.text ?? saved,
+      statusTone: said?.tone, mode: state.mode ?? p?.shift?.mode ?? 'office', showPip: state.prefs.mascot, openLabel: 'Open My desk',
     });
-    panelHost.append(connectionStatus());
+    panelHost.append(connectionStatus(trouble));
   }
   updateUi();
 }
@@ -172,26 +177,30 @@ function tick() {
 }
 
 // ---------------------------------------------------------------------------------------------------- data
-async function refresh() {
-  if (state.session?.restoring || state.busy || state.syncing || (state.screen === 'connect' && !state.demo)) return;
-  const session = state.session, demo = state.demo;
+/** `again`: the person asked once more (or the connection came back), so a call that still hangs is given up. */
+async function refresh(again = false) {
+  if ((state.session?.restoring && !state.demo) || state.busy || (state.syncing && !again) || (state.screen === 'connect' && !state.demo)) return;
+  const session = state.session, demo = state.demo, run = state.run = {};
+  const current = () => run === state.run && demo === state.demo && (demo || session === state.session); // the demo needs no session
+  if (again) { if (state.syncing) recovery.restart(); wait.reset(); state.status = null; }
   state.syncing = true;
+  if (again) render();
   try {
     const result = demo ? { payload: await demo.companion() } : await recovery.refresh();
-    if (session !== state.session || demo !== state.demo || !result) return;
+    if (!current() || !result) return;
     state.payload = result.payload; state.offset = clockOffset(result.payload);
     state.status = result.warning ? { text: result.warning, tone: 'warning' } : null;
   } catch (e) {
-    if (session !== state.session || demo !== state.demo) return;
+    if (!current()) return;
     const f = failure(e);
     if (f.signedOut) {
       updates.reset(); state.session = await invoke('companion_session'); restoreAttendance(state.session);
       state.screen = 'connect'; state.connect = { phase: 'start', message: f.message };
     } else { state.payload = recovery.payload; state.status = { text: recovery.notice ?? f.message, tone: 'warning' }; }
   } finally {
-    state.syncing = false; state.queue = recovery.queue;
-    render(); tray(); remind();
+    if (run === state.run) { state.syncing = false; state.queue = recovery.queue; render(); tray(); remind(); }
   }
+  if (run !== state.run) return;
   if (state.payload) void features.refresh(state.payload.state).then(fit);
   void updates.poll(updateContext());
 }
@@ -231,7 +240,7 @@ function tray() {
   // Rebuilt only when the state changes (not every minute), so an open menu is not pulled away.
   const signed = (state.session?.signedIn || state.demo) && p, view = signed ? deriveView(p, now()) : null;
   const actions = view && !state.busy && !state.queue.length ? view.actions.map(({ id, label }) => ({ id, label })) : [];
-  const status = view ? (state.queue.length ? 'Saved · will sync' : view.chip.text) : 'Sign in to check in';
+  const status = view ? (state.queue.length ? 'Saved · will sync' : view.chip.text) : !state.session?.signedIn ? 'Sign in to check in' : recovery.error ? 'No connection' : 'Connecting';
   const menu = JSON.stringify([status, actions]);
   if (menu !== state.lastTrayMenu) { state.lastTrayMenu = menu; void invoke('set_tray_actions', { status, actions }).catch(() => {}); }
 }
@@ -269,7 +278,7 @@ const connectHandlers = {
       await signedIn(r);
     } catch (e) { const f = failure(e); state.connect = { phase: f.gate ? 'gate' : 'password', twoStep: state.connect.twoStep, message: f.message }; render(); }
   },
-  onDemo() { state.demo = demoClient('out'); state.screen = 'day'; communications.snapshot(demoSnapshot()); void refresh(); },
+  onDemo() { state.demo = demoClient('out'); state.screen = 'day'; communications.snapshot(demoSnapshot()); void refresh(true); },
 };
 const addressHandlers = {
   async onSave(value) {
@@ -292,7 +301,7 @@ function resumeWait(session) {
 async function signedIn(session) {
   updates.reset();
   state.session = session; restoreAttendance(session); state.demo = null; state.screen = 'day'; state.connect = { phase: 'start' };
-  await refresh();
+  await refresh(true); // never behind a call for the account before
   if (state.screen !== 'day' || recovery.error) return;
   state.status = { text: `Hello${session.personName ? `, ${session.personName.split(' ')[0]}` : ''}! You’re connected.`, tone: 'success' };
   state.celebrate = true; render();
@@ -311,6 +320,7 @@ window.pulsePanel = {
   shown() { state.panelVisible = true; root.firstElementChild?.classList.remove('pc-enter'); void root.offsetWidth; root.firstElementChild?.classList.add('pc-enter'); void refresh(); void communications.refresh(); },
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') void invoke('panel_hide'); });
+addEventListener('online', () => void refresh(true));
 const inboxTick = async () => {
   if (!state.session?.signedIn || state.demo) return;
   try {
@@ -356,7 +366,7 @@ async function boot() {
   if (launch.demo) {
     state.demo = demoClient('in'); state.screen = 'day'; state.panelVisible = true;
     communications.snapshot(demoSnapshot());
-    await refresh();
+    await refresh(true);
     if (launch.tab === 'inbox') communications.showInbox();
     else if (launch.tab === 'chats') communications.showChats();
     else if (launch.tab === 'conversation') communications.open(DEMO_CONVERSATION);

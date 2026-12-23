@@ -53,6 +53,11 @@ export function applyLocal(payload: CompanionPayload, action: ActionId, at: numb
 export function celebration(payload: CompanionPayload | null): string | null;
 export function deriveView(payload: CompanionPayload | null, at?: number, options?: { celebrate?: boolean }): View;
 export function badge(payload: CompanionPayload | null, at?: number): { text: string; tone: string; title: string };
+/** Why a day has not come: no connection, or the server answered with a refusal. */
+export type Trouble = 'offline' | 'failed';
+export type TroubleView = Omit<View, 'state' | 'chip' | 'actions'> & { state: 'trouble'; chip: null; actions: { id: 'retry'; label: string; primary: boolean }[] };
+export function createWait(later: () => void, options?: { clock?: () => number; limit?: number }): { reset(): void; trouble(payload: CompanionPayload | null, error?: { offline?: boolean; status?: number } | null): Trouble | null };
+export function troubleView(trouble: Trouble): TroubleView;
 
 export function stopwatch(seconds: number): string;
 export function duration(seconds: number): string;

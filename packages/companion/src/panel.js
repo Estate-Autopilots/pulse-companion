@@ -8,6 +8,7 @@ const ICONS = {
   'check-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   'break-start': '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
   'break-end': '<path d="m6 3 14 9-14 9z"/>',
+  retry: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   open: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -63,10 +64,11 @@ export function mountPanel(root, handlers = {}) {
     const hello = el('div', 'pc-hello');
     if (view.greeting) hello.append(el('p', 'pc-greet', view.greeting));
     hello.append(el('h2', 'pc-title', view.title));
-    const chip = el('span', 'pc-chip');
-    chip.dataset.tone = view.chip?.tone ?? 'neutral';
-    chip.append(el('i'), el('span', '', view.chip?.text ?? ''));
-    hello.append(chip);
+    if (view.chip) {
+      const chip = el('span', 'pc-chip', view.chip.text);
+      chip.dataset.tone = view.chip.tone ?? 'neutral';
+      hello.append(chip);
+    }
     head.append(hello);
     if (ui.tools?.length) {
       const tools = el('div', 'pc-tools');
@@ -104,7 +106,7 @@ export function mountPanel(root, handlers = {}) {
     const actions = el('div', 'pc-actions');
     for (const a of view.actions) {
       const b = button(a.label, `pc-btn${a.primary ? ' pc-primary' : ''}`, a.id, { 'data-action': a.id, 'data-focus-key': `action:${a.id}` });
-      b.disabled = !!ui.busy;
+      b.disabled = !!ui.busy && a.id !== 'retry'; // the way out of a call that hangs stays open
       b.addEventListener('click', () => handlers.onAction?.(a.id));
       actions.append(b);
     }

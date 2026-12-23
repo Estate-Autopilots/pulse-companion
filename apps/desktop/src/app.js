@@ -2,7 +2,7 @@
 // saved sign-in, offline, or a problem signing the window in. Once signed in, Rust loads Vitals OS itself.
 import { renderConnect } from './companion/panel.js';
 import { markSvg } from './companion/mark.js';
-import { applyTheme, store } from './prefs.js';
+import { applyTheme, followGround, store } from './prefs.js';
 import { renderAddress, saveAddress } from './address.js';
 import { ADMIN_WAIT, follow, learnCompany, place } from './pairing.js';
 
@@ -10,7 +10,7 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const root = document.getElementById('app');
 const failure = (e) => { try { return JSON.parse(String(e?.message ?? e)); } catch { return { message: String(e?.message ?? e ?? 'Something went wrong') }; } };
 let connect = { phase: 'start' }, address = {}, session = {}, stopPoll = () => {}, retryTimer = null, current = '';
-applyTheme();
+applyTheme(); followGround(invoke);
 
 function screen({ title, text, actions = [], live = 'polite' }) {
   const card = Object.assign(document.createElement('section'), { className: 'pc app-card' });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyLocal, allowedActions, actionRequest, badge, celebration, clockOffset, deriveView, liveSeconds, demoPayload, stopwatch, duration, addClock, friendlyClock, wallMinutes } from '../src/index.js';
+import { applyLocal, allowedActions, actionRequest, badge, celebration, clockOffset, createWait, deriveView, liveSeconds, demoPayload, stopwatch, duration, addClock, friendlyClock, troubleView, wallMinutes } from '../src/index.js';
 
 // 8 Oct 2026, 09:40 IST = 04:10 UTC.
 const IST = (hhmm, date = '2026-10-08') => Date.parse(`${date}T${hhmm}:00+05:30`);
@@ -145,6 +145,35 @@ test('loading view before the first answer', () => {
   const v = deriveView(null);
   assert.equal(v.state, 'loading');
   assert.deepEqual(v.actions, []);
+});
+
+test('a day that does not come: three quiet seconds, then a sentence with one way out', async () => {
+  let at = 1000, called = 0;
+  const wait = createWait(() => { called++; }, { clock: () => at });
+  assert.equal(wait.trouble(null), null, 'it may still come');
+  at += 2999; assert.equal(wait.trouble(null), null);
+  at += 1; assert.equal(wait.trouble(null), 'offline');
+  assert.equal(wait.trouble(demoPayload('in')), null, 'the day came');
+  assert.equal(wait.trouble(null), null, 'a new wait starts from the beginning');
+  assert.equal(wait.trouble(null, { offline: true }), 'offline', 'a known answer needs no three seconds');
+  assert.equal(wait.trouble(null, { message: 'no status' }), 'offline');
+  assert.equal(wait.trouble(null, { status: 500 }), 'failed');
+  wait.reset();
+  const quick = createWait(() => { called++; }, { limit: 20 });
+  assert.equal(quick.trouble(null), null); assert.equal(quick.trouble(null), null);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(called, 1, 'the surface is asked to draw again, once');
+  assert.equal(quick.trouble(null), 'offline');
+  const gone = createWait(() => { called++; }, { limit: 20 });
+  gone.trouble(null); gone.trouble(demoPayload('in'));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(called, 1, 'nothing is left running once the day is there');
+  for (const [trouble, title] of [['offline', 'No connection'], ['failed', 'Your day did not load']]) {
+    const v = troubleView(trouble);
+    assert.equal(v.title, title);
+    assert.deepEqual(v.actions, [{ id: 'retry', label: 'Try again', primary: true }]);
+    assert.equal(v.chip, null, 'no state beside a sentence that says it');
+  }
 });
 
 test('PRESENCE-ONBOARD: an office arrival is the same one-tap question on every surface; Break and Back everywhere', () => {

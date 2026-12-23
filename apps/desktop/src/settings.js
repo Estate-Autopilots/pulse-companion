@@ -3,8 +3,8 @@
 import { prefsWith } from './companion/index.js';
 import { markSvg } from './companion/mark.js';
 import { PING_TYPES, glyph, initials } from './companion/communications.js';
-import { applyTheme, store } from './prefs.js';
-import { EXAMPLE, addressHost, saveAddress } from './address.js';
+import { applyTheme, followGround, store } from './prefs.js';
+import { ADDRESS, EXAMPLE, addressHost, saveAddress } from './address.js';
 import { learnCompany } from './pairing.js';
 
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
@@ -74,7 +74,7 @@ function ask(title, text, confirmLabel) {
 }
 function button(text, onClick, cls = 'btn') { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', onClick); return b; }
 function group(title, ...rows) { const g = el('div', 'group'); if (title) g.append(el('h3', '', title)); const c = el('div', 'card'); c.append(...rows.filter(Boolean)); g.append(c); return g; }
-function status(text, tone) { const s = el('span', 'status'); if (tone) s.dataset.tone = tone; s.append(el('i'), el('span', '', text)); return s; }
+function status(text, tone) { const s = el('span', 'status', text); if (tone) s.dataset.tone = tone; return s; }
 function setPref(key, value) { state.prefs = prefsWith({ ...state.prefs, [key]: value }); store.set('prefs', state.prefs); void invoke('prefs_changed'); }
 function page(title, lead) { const s = el('section'); s.setAttribute('aria-labelledby', 'page-title'); const h = el('h2', '', title); h.id = 'page-title'; s.append(h); if (lead) s.append(el('p', 'lead', lead)); return s; }
 const mac = () => state.info.platform === 'macos';
@@ -216,7 +216,7 @@ function addressRow(signedIn, host, company) {
 }
 function addressForm(host) {
   const form = el('form', 'row address-form'), text = el('div', 'text'), label = el('label', 'label', 'Vitals OS address'), input = el('input'), hint = el('span', 'hint', `The address your company uses for Vitals OS, like ${EXAMPLE}`);
-  Object.assign(input, { id: 'pulse-address', name: 'address', type: 'text', inputMode: 'url', autocomplete: 'url', spellcheck: false, placeholder: EXAMPLE, value: host ? `https://${host}` : '' });
+  Object.assign(input, { id: 'pulse-address', name: 'address', type: 'text', inputMode: 'url', autocomplete: 'url', spellcheck: false, placeholder: EXAMPLE, value: host ? `https://${host}` : ADDRESS });
   label.htmlFor = input.id; hint.id = 'pulse-address-hint'; input.setAttribute('aria-describedby', hint.id); input.setAttribute('autocapitalize', 'off');
   text.append(label, input, hint);
   const save = el('button', 'btn primary', 'Save'); save.type = 'submit';
@@ -307,6 +307,7 @@ async function boot() {
   });
   try { state.info = await invoke('app_info'); } catch { /* defaults */ }
   document.documentElement.dataset.platform = state.info.platform;
+  followGround(invoke);
   if (state.info.launch?.theme) document.documentElement.dataset.theme = state.info.launch.theme;
   const side = el('aside', 'side'), sheet = el('div', 'sheet');
   side.append(el('h1', '', 'Settings'), nav);

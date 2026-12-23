@@ -1,9 +1,10 @@
-// "Your Vitals OS address": the first step on a new computer, before sign-in, and Settings → Account → Change. Vitals OS has
-// no built-in company: the person enters their company's address, and the shell checks it with the signed-out
-// probe before saving it.
+// "Your Vitals OS address": the first step on a new computer, before sign-in, and Settings → Account → Change. The usual
+// address stands in the field already, so the step is one click; a company with its own address types that one. The
+// shell checks it with the signed-out probe before saving it.
 import { markSvg } from './companion/mark.js';
 
-export const EXAMPLE = 'https://app.vitalsos.ai';
+export const ADDRESS = 'app.vitalsos.ai';
+export const EXAMPLE = `https://${ADDRESS}`;
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = text; return n; };
 export const failure = (e) => { if (e && typeof e === 'object' && 'message' in e && !(e instanceof Error)) return e; try { return JSON.parse(String(e?.message ?? e)); } catch { return { message: String(e?.message ?? e ?? 'Something went wrong') }; } };
@@ -31,9 +32,9 @@ export function renderAddress(root, model, handlers = {}) {
   pip.innerHTML = markSvg(48);
   hello.append(el('p', 'pc-greet', 'Welcome'), el('h2', 'pc-title', 'Your Vitals OS address'));
   head.append(pip, hello);
-  card.append(head, el('p', 'pc-sub', 'Enter the address your company uses for Vitals OS. It’s in your browser’s address bar when Vitals OS is open, or ask your admin.'));
+  card.append(head, el('p', 'pc-sub', 'Vitals OS opens at this address. If your company has its own, type it here.'));
   const form = el('form', 'pc-form'), label = el('label', 'pc-field', 'Vitals OS address'), input = el('input');
-  Object.assign(input, { name: 'address', type: 'text', inputMode: 'url', autocomplete: 'url', spellcheck: false, placeholder: EXAMPLE, value: model.value ?? '', required: true });
+  Object.assign(input, { name: 'address', type: 'text', inputMode: 'url', autocomplete: 'url', spellcheck: false, placeholder: EXAMPLE, value: model.value ?? ADDRESS, required: true });
   input.setAttribute('autocapitalize', 'off');
   label.append(input);
   const row = el('div', 'pc-actions'), save = el('button', 'pc-btn pc-primary', model.busy ? 'Checking…' : 'Continue');
@@ -47,6 +48,7 @@ export function renderAddress(root, model, handlers = {}) {
   if (model.message) { status.dataset.tone = 'warning'; input.setAttribute('aria-invalid', 'true'); }
   card.append(form, status);
   root.replaceChildren(card);
-  if (!model.busy) input.focus({ preventScroll: true });
+  // Nothing to type on the first step: Enter or one click goes on. After a refused address the field is next.
+  if (!model.busy) (model.value === undefined && !model.message ? save : input).focus({ preventScroll: true });
   return card;
 }
