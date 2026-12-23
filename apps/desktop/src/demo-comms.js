@@ -18,8 +18,8 @@ export function demoChats(clock = Date.now) {
   ];
   const messages = {
     'c0000000-0000-4000-8000-000000000001': [
-      { id: 'm1', authorId: people[1].id, name: 'Mira Kapoor', body: 'Morning! Client call moved to 3 pm.', createdAt: minutes(60 * 20) },
-      { id: 'm2', authorId: ME, name: 'Asha Example', body: 'Noted, I will update the deck.', createdAt: minutes(60 * 20 - 3) },
+      { id: 'm1', authorId: people[1].id, name: 'Mira Kapoor', body: 'Morning! Client call moved to 3 pm.', createdAt: minutes(60 * 26) },
+      { id: 'm2', authorId: ME, name: 'Asha Example', body: 'Noted, I will update the deck.', createdAt: minutes(60 * 26 - 3) },
       { id: 'm3', authorId: people[3].id, name: 'Nisha Rao', body: 'Leave requests for next week are all approved.', createdAt: minutes(38) },
       { id: 'm4', authorId: people[1].id, name: 'Mira Kapoor', body: 'Great. Can we lock the Friday review slot?', createdAt: minutes(5) },
       { id: 'm5', authorId: people[1].id, name: 'Mira Kapoor', body: '11 am works best for me.', createdAt: minutes(4), attachments: [], replies: 2 },

@@ -47,6 +47,10 @@ function bridge(o) {
         paired = true; return { status, session: session() };
       }
       if (cmd === 'companion_request' && args.path === 'companion') return (await import('/companion/demo.js')).demoPayload('out', Date.now());
+      if (cmd === 'companion_ping_state') return { pingIssue: null };
+      if (cmd === 'presence_status') return { consent: false, autoConsent: false, wifi: { ssid: null, connected: false }, server: null };
+      if (cmd === 'tracker_status') return { purposes: [], paused: true, seen: [] };
+      if (cmd === 'companion_request' && args.path === 'companion/notification-settings') return { settings: { dnd: false, quiet: true, start: '20:00', end: '08:00', timezone: 'Asia/Kolkata', types: {} } };
       if (cmd === 'companion_request') return {};
       return null;
     } },
@@ -223,4 +227,25 @@ test('the panel asks to join Northwind Studio on Vitals OS before the code, then
   await page.getByText('Signed in on this computer · Northwind Studio').waitFor();
   await ctx.close();
   assert.deepEqual(errors, []);
+}));
+
+test('everything in Settings can be scrolled to, and its foot stands in the window', () => withBrowser(async (browser, url) => {
+  const ctx = await browser.newContext({ viewport: { width: 700, height: 500 }, reducedMotion: 'reduce' });
+  await ctx.addInitScript(bridge, { signedIn: true, company: 'Northwind Studio' });
+  const page = await ctx.newPage();
+  await page.goto(`${url}settings.html#general`);
+  // The smallest the window can be drawn to, and the size it opens in (settings_window in lib.rs).
+  for (const [width, height] of [[700, 500], [820, 600]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, title] of [['Notifications', 'Quiet hours'], ['Check-in & presence', null], ['Privacy & permissions', null], ['Account', null], ['Updates & about', null], ['General', 'Keyboard']]) {
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name }).click();
+      await page.getByRole('heading', { name, level: 2 }).waitFor(); if (title) await page.getByText(title).first().waitFor();
+      await page.mouse.move(width - 150, height / 2); await page.mouse.wheel(0, 5000);
+      await page.waitForFunction(() => { const main = document.querySelector('.main'); return main.scrollTop + main.clientHeight >= main.scrollHeight - 1; });
+      const [last, foot] = await page.evaluate(() => ['.main > section > :last-child', '.side-foot'].map((it) => document.querySelector(it).getBoundingClientRect().bottom));
+      assert.ok(last <= height, `the end of "${name}" is reached at ${width}×${height} (${last})`);
+      assert.ok(foot <= height, `the foot stands whole beside "${name}" at ${width}×${height} (${foot})`);
+    }
+  }
+  await ctx.close();
 }));

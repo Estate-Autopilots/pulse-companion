@@ -28,6 +28,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--s-bg);
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--s-focus); outline-offset: 2px; }
 
+.settings-root { height: 100%; } /* without it the page grows past the window, and what stands below cannot be scrolled to */
 .sheet { display: grid; grid-template-columns: 240px 1fr; height: 100%; }
 /* One ground for the whole window: the title bar above both columns has the same colour (window_ground in the shell). */
 .side { display: flex; flex-direction: column; gap: 4px; padding: 40px 12px 16px; background: var(--s-bg); border-right: 1px solid var(--s-line); }
