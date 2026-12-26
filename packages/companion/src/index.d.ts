@@ -37,7 +37,10 @@ export type CompanionPayload = {
 export type View = {
   state: CompanionState | 'loading' | 'disabled'; mood: Mood; title: string; subtitle: string; greeting: string;
   timer: { seconds: number; display: string; label: string; running: boolean } | null;
-  chip: { tone: 'success' | 'warning' | 'info' | 'neutral'; text: string };
+  /** The day in a few words for a place without a title. */
+  status: string;
+  /** Beside the title; null when the title says it already. */
+  chip: { tone: 'success' | 'warning' | 'info' | 'neutral'; text: string } | null;
   actions: { id: ActionId; label: string; primary: boolean }[];
   showModes: boolean; footer: string; next: string | null; waiting: { count: number; label: string; href: string } | null; late: number; pending?: boolean;
 };
@@ -53,6 +56,11 @@ export function applyLocal(payload: CompanionPayload, action: ActionId, at: numb
 export function celebration(payload: CompanionPayload | null): string | null;
 export function deriveView(payload: CompanionPayload | null, at?: number, options?: { celebrate?: boolean }): View;
 export function badge(payload: CompanionPayload | null, at?: number): { text: string; tone: string; title: string };
+/** Why a day has not come: no connection, or the server answered with a refusal. */
+export type Trouble = 'offline' | 'failed';
+export type TroubleView = Omit<View, 'state' | 'chip' | 'actions'> & { state: 'trouble'; chip: null; actions: { id: 'retry'; label: string; primary: boolean }[] };
+export function createWait(later: () => void, options?: { clock?: () => number; limit?: number }): { reset(): void; trouble(payload: CompanionPayload | null, error?: { offline?: boolean; status?: number } | null): Trouble | null };
+export function troubleView(trouble: Trouble): TroubleView;
 
 export function stopwatch(seconds: number): string;
 export function duration(seconds: number): string;
@@ -60,6 +68,9 @@ export function wallMinutes(at: number, offsetMinutes: number): number;
 export function shortDay(date: string): string;
 export function addClock(hhmm: string, minutes: number): string;
 export function friendlyClock(hhmm: string): string;
+export function clockAt(at: number, offsetMinutes: number): string;
+export function localClock(at: number): string;
+export function sinceClock(at: number, now: number, offsetMinutes: number): string;
 
 export type Prefs = { checkIn: boolean; breakBack: boolean; checkOut: boolean; breakMinutes: number; popAtStart: boolean; mascot: boolean; autoStart: boolean; autoCheckIn: boolean; presence: boolean };
 export type Reminder = { id: string; kind: 'check-in' | 'break-back' | 'check-out'; action: ActionId; title: string; body: string; at?: number };

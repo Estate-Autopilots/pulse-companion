@@ -36,33 +36,29 @@ jobs:
       - run: pnpm --dir apps/desktop build && pnpm --dir apps/desktop test
         env: { PULSE_UPDATE_SCREENSHOT_DIR: update-screens }
       - run: cargo test -j2 --manifest-path apps/desktop/core/Cargo.toml -- --test-threads=2
-      - name: Load the stable Mac signing identity
+      # With Apple's certificate in the secrets: signed with it and checked by Apple. Without it: our own stable signature.
+      - name: Load the Mac signature
         if: matrix.platform == 'macos'
         shell: bash
         env:
-          P12: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
-        run: |
-          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then echo "Stable Mac signing identity is required"; exit 1; fi
-          kc="$RUNNER_TEMP/pulse-signing.keychain-db"; kcpw=$(openssl rand -hex 16)
-          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/pulse.p12"
-          security create-keychain -p "$kcpw" "$kc"
-          security set-keychain-settings -t 3600 -u "$kc"
-          security unlock-keychain -p "$kcpw" "$kc"
-          security import "$RUNNER_TEMP/pulse.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" > /dev/null
-          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
-          security find-certificate -c "Pulse Code Signing" -p "$kc" > "$RUNNER_TEMP/pulse-signing.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/pulse-signing.pem"
-          rm -f "$RUNNER_TEMP/pulse.p12"
-          security find-identity -v -p codesigning "$kc" | grep -q '"Pulse Code Signing"'
-          echo "APPLE_SIGNING_IDENTITY=Pulse Code Signing" >> "$GITHUB_ENV"
+          DEVELOPER_ID_P12: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          OWN_P12: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          OWN_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+        run: bash apps/desktop/scripts/mac-signing.sh load
       - name: Build signed updater bundles
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: pnpm --dir apps/desktop exec tauri build --bundles '${{ matrix.bundles }}' ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      - name: Check the Mac signature
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: bash apps/desktop/scripts/mac-signing.sh finish apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
       - run: cargo test -j2 --manifest-path apps/desktop/src-tauri/Cargo.toml -- --test-threads=2
       - uses: actions/upload-artifact@v7
         with:
@@ -71,6 +67,7 @@ jobs:
             apps/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
             apps/desktop/src-tauri/target/**/release/bundle/msi/*.msi
             apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/**/release/bundle/dmg/mac-signature.txt
             apps/desktop/src-tauri/target/**/release/bundle/**/*.sig
             apps/desktop/src-tauri/target/**/release/bundle/**/*.app.tar.gz
           if-no-files-found: error
@@ -85,17 +82,44 @@ jobs:
     with:
       build_run: ${{ format('{0}', github.run_id) }}
       artifact_name: companion-desktop-windows-${{ github.sha }}
+  # From any other branch this workflow builds and checks only.
   publish:
     needs: [desktop, windows-tray]
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions: { contents: write }
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      from: ${{ steps.release.outputs.from }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc }
       - uses: actions/download-artifact@v7
         with: { path: artifacts, pattern: 'companion-desktop-*-${{ github.sha }}' }
-      - name: Publish desktop manifest without changing the Android manifest
+      - name: Publish the release; nobody is offered it yet
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: node apps/desktop/scripts/publish-desktop-release.mjs
+  # The version people have now updates itself to this one, on a real Windows and a real Mac, and comes back by itself
+  # when the new one does not start. Only then is the release offered.
+  self-update:
+    needs: publish
+    uses: ./.github/workflows/upgrade-acceptance.yml
+    with:
+      from_tag: ${{ needs.publish.outputs.from }}
+      to_tag: ${{ needs.publish.outputs.tag }}
+  offer:
+    needs: [publish, self-update]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - name: Offer the release to the installed apps; the phones' channel stays as it is
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: node apps/desktop/scripts/offer-desktop-release.mjs "$TAG"

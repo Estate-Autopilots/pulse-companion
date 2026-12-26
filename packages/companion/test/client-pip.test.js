@@ -71,7 +71,7 @@ test('a refresh finishing after local sign-out cannot restore a device credentia
   assert.equal(store.peek(), null);
 });
 
-test('the outer Access gate and offline are told apart from Pulse errors', async () => {
+test('the outer Access gate and offline are told apart from Vitals OS errors', async () => {
   const store = memoryStore({ accessToken: T('a'), refreshToken: T('r'), deviceId: 'd1' });
   const redirect = createClient({ base: 'https://pulse.example/api/native/v0', store, fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'https://x.cloudflareaccess.com/login' } }) });
   await assert.rejects(redirect.companion(), (e) => e.gate === true);
@@ -117,7 +117,7 @@ test('Pip: every mood renders small, labelled, static markup', () => {
   for (const mood of PIP_MOODS) {
     const svg = pipSvg({ mood, uid: 't' });
     assert.match(svg, new RegExp(`data-mood="${mood}"`));
-    assert.match(svg, /role="img" aria-label="Pip, the Pulse bot/);
+    assert.match(svg, /role="img" aria-label="Pip, the Vitals OS helper/);
     assert.ok(svg.length < 3000, `${mood} is ${svg.length} bytes`);
     assert.doesNotMatch(svg, /<script|on\w+=/);
   }

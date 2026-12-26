@@ -46,6 +46,20 @@ test('different pairing cannot load or replay the former device; late result can
   f.controller.use({ ...session, deviceId: 'device-b' }); release(); await pending;
   assert.equal(f.controller.payload, null); assert.equal(f.controller.queue.length, 0); assert.equal(f.saved(), null);
 });
+test('asking again gives up a call that hangs: its late answer does not count and the saved tap keeps its ID', async () => {
+  const f = fixture(); await f.controller.refresh(); f.offline(); await assert.rejects(f.controller.act('check-in')); f.online();
+  const id = f.controller.queue[0].id; let release;
+  f.client.act = (action, extra) => { f.calls.push({ action, extra }); return new Promise((r) => { release = r; }); };
+  const hanging = f.controller.refresh(); await new Promise((r) => setImmediate(r));
+  assert.equal(f.calls.at(-1).extra.queueId, id);
+  f.controller.restart();
+  assert.equal(f.controller.queue.length, 1, 'the tap is still saved');
+  f.client.act = async (action, extra) => { f.calls.push({ action, extra }); };
+  const again = await f.controller.refresh();
+  assert.ok(again.payload); assert.equal(f.calls.at(-1).extra.queueId, id); assert.equal(f.controller.queue.length, 0);
+  const day = f.controller.payload; release();
+  assert.equal(await hanging, undefined); assert.equal(f.controller.payload, day);
+});
 test('sign-out invalidates a late day response and clears the recovery cache', async () => {
   const f = fixture(); let release;
   f.client.companion = () => new Promise((r) => { release = r; });

@@ -1,7 +1,7 @@
 [package]
 name = "pulse-desktop"
-version = "1.2.0"
-description = "Pulse Companion: check in, take a break and check out from the tray"
+version = "1.3.0"
+description = "Vitals OS Companion: check in, take a break and check out from the tray"
 authors = ["Estate Autopilots"]
 edition = "2021"
 
@@ -27,11 +27,13 @@ pulse-desktop-core = { path = "../core" }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "=0.8.1"
-windows = { version = "0.62", features = ["UI_Notifications"] }
+windows = { version = "0.62", features = ["UI_Notifications", "Win32_Foundation", "Win32_Graphics_Dwm"] }
 keyring = { version = "3", features = ["windows-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-usernotifications = "=0.3.1"
+# Already in the tree through tauri: the round corners of the quick panel.
+objc2 = "0.6"
 keyring = { version = "3", features = ["apple-native"] }
-# Already in the tree through keyring: lets Pulse read saved sign-ins without ever showing a Keychain prompt.
+# Already in the tree through keyring: lets Vitals OS read saved sign-ins without ever showing a Keychain prompt.
 security-framework = "3"

@@ -1,0 +1,115 @@
+/* The Vitals look for small windows: the menu-bar day, the assistant line, the hand-in sheet, Settings and the
+   extension's side panel. Midnight Plum on Warm Ivory by day, obsidian with plum in it by night; copper marks only what
+   matters this minute. The colours and roles are the phone app's own (apps/mobile/spike/core/theme.ts), so every Vitals
+   surface is one family. Text sizes: 14, 16, 20, 28 only; 12 for the number in a badge and key hints. */
+@font-face { font-family: "Vitals Sans"; font-weight: 400; font-display: block; src: url("fonts/dm-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "Vitals Sans"; font-weight: 500; font-display: block; src: url("fonts/dm-sans-500.woff2") format("woff2"); }
+@font-face { font-family: "Vitals Sans"; font-weight: 600; font-display: block; src: url("fonts/dm-sans-600.woff2") format("woff2"); }
+@font-face { font-family: "Vitals Deva"; font-weight: 400 500; font-display: block; src: url("fonts/noto-devanagari-400.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+25CC, U+A8E0-A8FF; }
+@font-face { font-family: "Vitals Deva"; font-weight: 600; font-display: block; src: url("fonts/noto-devanagari-600.woff2") format("woff2"); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+25CC, U+A8E0-A8FF; }
+
+:root {
+  color-scheme: light;
+  --v-font: "Vitals Sans", "Vitals Deva", -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  /* ground and paper */
+  --v-page: #F5F0E8; --v-page-image: linear-gradient(180deg, #FAF6F0 0%, #F5F0E8 34%, #F1EBE1 100%); --v-foot: #F1EBE1;
+  --v-card: #FFFDF9; --v-card-image: linear-gradient(180deg, #FFFFFF 0%, #FFFCF6 100%); --v-card-edge: #E6DDD0;
+  --v-card-shadow: 0 1px 2px rgb(40 36 55 / 7%), 0 8px 20px rgb(40 36 55 / 9%);
+  --v-float: 0 2px 4px rgb(40 36 55 / 8%), 0 14px 32px rgb(40 36 55 / 16%);
+  /* words */
+  --v-ink: #1D1B26; --v-mute: #6A6271; --v-hair: #E9E1D6; --v-border: #8C8274;
+  /* the one filled action, and what stands on it */
+  --v-action: #282437; --v-action-image: linear-gradient(180deg, #413A58 0%, #2C273D 52%, #282437 100%); --v-action-edge: #1D1929;
+  --v-action-ink: #F5F0E8; --v-action-dim: #CFC6DB; --v-action-well: rgb(245 240 232 / 13%); --v-action-knob: #F5F0E8; --v-action-knob-ink: #282437;
+  --v-action-shadow: 0 1px 2px rgb(40 36 55 / 28%), 0 12px 24px rgb(40 36 55 / 24%), inset 0 1px 0 rgb(255 255 255 / 18%);
+  /* quiet button */
+  --v-chip: #E9E3EE; --v-chip-hover: #DFD7E6; --v-chip-ink: #282437; --v-hover: rgb(40 36 55 / 6%);
+  /* copper: now, late */
+  --v-now: #C77960; --v-now-ink: #9A4A2F; --v-now-tint: #F6E7E0;
+  --v-good: #236650; --v-good-tint: #E0F1E9; --v-danger: #A3262A; --v-danger-tint: #F8E4E1;
+  --v-tint: #EEE9F0; --v-grape: #F3EBE7; --v-violet: #5B4C78; --v-soft: #EFE9E0; --v-ghost: #E8E0D4;
+  --v-focus: #5B4C78;
+  --v-ease: cubic-bezier(.22, 1, .36, 1); --v-quick: 160ms; --v-settle: 320ms;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --v-page: #121018; --v-page-image: linear-gradient(180deg, #1C1826 0%, #131019 38%, #0E0C13 100%); --v-foot: #0E0C13;
+    --v-card: #1F1B2A; --v-card-image: linear-gradient(180deg, #2D273C 0%, #211C2D 46%, #1B1725 100%); --v-card-edge: #3B3449;
+    --v-card-shadow: 0 10px 24px rgb(0 0 0 / 42%), inset 0 1px 0 rgb(245 240 232 / 10%);
+    --v-float: 0 16px 36px rgb(0 0 0 / 56%), inset 0 1px 0 rgb(245 240 232 / 14%);
+    --v-ink: #F5F0E8; --v-mute: #A9A0B4; --v-hair: #322B3F; --v-border: #918A9E;
+    --v-action: #4A3F62; --v-action-image: linear-gradient(180deg, #6B5B88 0%, #50446B 44%, #43385A 100%); --v-action-edge: #8473A2;
+    --v-action-ink: #F5F0E8; --v-action-dim: #D9D0E6; --v-action-well: rgb(14 12 19 / 30%); --v-action-knob: #F5F0E8; --v-action-knob-ink: #282437;
+    --v-action-shadow: 0 14px 30px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(245 240 232 / 30%);
+    --v-chip: #383149; --v-chip-hover: #453C59; --v-chip-ink: #EFE8DC; --v-hover: rgb(245 240 232 / 8%);
+    --v-now: #E08F73; --v-now-ink: #E3A68F; --v-now-tint: #3A2A2C;
+    --v-good: #A0E3C5; --v-good-tint: #213A33; --v-danger: #FFB4AB; --v-danger-tint: #43262A;
+    --v-tint: #383149; --v-grape: #322B3A; --v-violet: #CFC3E6; --v-soft: #2F2A3B; --v-ghost: #2A2437;
+    --v-focus: #CFC3E6;
+  }
+}
+:root[data-theme="dark"] {
+  --v-page: #121018; --v-page-image: linear-gradient(180deg, #1C1826 0%, #131019 38%, #0E0C13 100%); --v-foot: #0E0C13;
+  --v-card: #1F1B2A; --v-card-image: linear-gradient(180deg, #2D273C 0%, #211C2D 46%, #1B1725 100%); --v-card-edge: #3B3449;
+  --v-card-shadow: 0 10px 24px rgb(0 0 0 / 42%), inset 0 1px 0 rgb(245 240 232 / 10%);
+  --v-float: 0 16px 36px rgb(0 0 0 / 56%), inset 0 1px 0 rgb(245 240 232 / 14%);
+  --v-ink: #F5F0E8; --v-mute: #A9A0B4; --v-hair: #322B3F; --v-border: #918A9E;
+  --v-action: #4A3F62; --v-action-image: linear-gradient(180deg, #6B5B88 0%, #50446B 44%, #43385A 100%); --v-action-edge: #8473A2;
+  --v-action-ink: #F5F0E8; --v-action-dim: #D9D0E6; --v-action-well: rgb(14 12 19 / 30%); --v-action-knob: #F5F0E8; --v-action-knob-ink: #282437;
+  --v-action-shadow: 0 14px 30px rgb(0 0 0 / 50%), inset 0 1px 0 rgb(245 240 232 / 30%);
+  --v-chip: #383149; --v-chip-hover: #453C59; --v-chip-ink: #EFE8DC; --v-hover: rgb(245 240 232 / 8%);
+  --v-now: #E08F73; --v-now-ink: #E3A68F; --v-now-tint: #3A2A2C;
+  --v-good: #A0E3C5; --v-good-tint: #213A33; --v-danger: #FFB4AB; --v-danger-tint: #43262A;
+  --v-tint: #383149; --v-grape: #322B3A; --v-violet: #CFC3E6; --v-soft: #2F2A3B; --v-ghost: #2A2437;
+  --v-focus: #CFC3E6;
+}
+
+/* Everything of the kit sits under .v, so it never touches an older page beside it. */
+.v, .v * { box-sizing: border-box; }
+.v { font: 400 14px/20px var(--v-font); color: var(--v-ink); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+.v :is(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.v ul { list-style: none; }
+.v button, .v input, .v textarea { font: inherit; color: inherit; }
+.v button { border: 0; background: none; padding: 0; cursor: default; -webkit-tap-highlight-color: transparent; }
+.v svg { display: block; flex: none; }
+.v-num { font-variant-numeric: tabular-nums; }
+.v-mute { color: var(--v-mute); }
+.v-late { color: var(--v-now-ink); }
+.v-title { font-size: 16px; line-height: 22px; font-weight: 500; }
+.v-head { font-size: 14px; line-height: 20px; font-weight: 600; }
+.v-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Buttons. .v-btn is quiet; .v-btn-main is the one filled action of a screen; .v-icon is a bare icon with a round hover. */
+.v .v-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 12px;
+  background: var(--v-chip); color: var(--v-chip-ink); font-weight: 600; white-space: nowrap; transition: background-color var(--v-quick) var(--v-ease), transform 90ms linear; }
+.v .v-btn:hover { background: var(--v-chip-hover); }
+.v .v-btn-main { background: var(--v-action) var(--v-action-image); color: var(--v-action-ink); box-shadow: var(--v-action-shadow); }
+.v .v-btn-main:hover { background: var(--v-action) var(--v-action-image); filter: brightness(1.1); }
+.v .v-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: var(--v-mute); transition: background-color var(--v-quick) var(--v-ease), color var(--v-quick) var(--v-ease); }
+.v .v-icon:hover { background: var(--v-hover); color: var(--v-ink); }
+.v button:active:not(:disabled) { transform: scale(.97); }
+.v button:disabled { opacity: .5; }
+.v :focus { outline: none; }
+.v :focus-visible { outline: 2px solid var(--v-focus); outline-offset: 2px; }
+
+/* A person (round) or a project (rounded square): initials on one of five quiet pairs, the same pair for the same name. */
+.v-mark { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; font-size: 13px; line-height: 1; font-weight: 600; }
+.v-mark[data-shape="project"] { border-radius: 11px; }
+.v-mark[data-pair="0"] { background: var(--v-grape); color: var(--v-now-ink); }
+.v-mark[data-pair="1"] { background: var(--v-tint); color: var(--v-violet); }
+.v-mark[data-pair="2"] { background: var(--v-good-tint); color: var(--v-good); }
+.v-mark[data-pair="3"] { background: var(--v-soft); color: var(--v-ink); }
+.v-mark[data-pair="4"] { background: var(--v-now-tint); color: var(--v-now-ink); }
+
+/* A key hint: ↵, ⌥Space. */
+.v-key { display: inline-flex; align-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 6px; background: var(--v-hover); color: var(--v-mute); font-size: 12px; line-height: 1; font-weight: 500; font-family: -apple-system, "Segoe UI", var(--v-font); }
+
+/* A ghost of a row while the very first answer is on its way: same height as the row it stands for. */
+.v-ghost { border-radius: 8px; background: linear-gradient(100deg, var(--v-ghost) 40%, var(--v-hair) 50%, var(--v-ghost) 60%) 0 0 / 300% 100%; animation: v-sweep 1.5s linear infinite; }
+@keyframes v-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes v-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.v-rise { animation: v-rise var(--v-settle) var(--v-ease) both; }
+@media (prefers-reduced-motion: reduce) { .v *, .v *::before, .v *::after, .v-ghost, .v-rise { animation: none !important; transition: none !important; } }
+@media (prefers-contrast: more) { .v { --v-mute: var(--v-ink); --v-hair: var(--v-border); --v-card-edge: var(--v-border); } }

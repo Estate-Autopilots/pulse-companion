@@ -11,3 +11,16 @@ export function applyTheme(doc = document) {
   if (theme === 'light' || theme === 'dark') doc.documentElement.dataset.theme = theme;
   else delete doc.documentElement.dataset.theme;
 }
+
+/** The title bar belongs to the window, not to the page: the page tells the shell on which ground it stands, now and whenever that changes. */
+export function followGround(invoke) {
+  const root = document.documentElement, system = matchMedia('(prefers-color-scheme: dark)');
+  let told = null;
+  const tell = () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : system.matches;
+    if (dark !== told) { told = dark; void invoke('window_ground', { dark })?.catch?.(() => {}); }
+  };
+  new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  system.addEventListener('change', tell);
+  tell();
+}

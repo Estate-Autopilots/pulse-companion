@@ -27,6 +27,14 @@ test('the shell opens no window until it decides; versions agree; tray icons exi
   }
 });
 
+test('the Mac draws the small sizes of the icon: they are stored the way it reads them, never as pictures it shows as noise', async () => {
+  const icns = await readFile(new URL('../src-tauri/icons/icon.icns', import.meta.url)), parts = new Map();
+  assert.equal(icns.toString('latin1', 0, 4), 'icns'); assert.equal(icns.readUInt32BE(4), icns.length);
+  for (let at = 8; at < icns.length; at += icns.readUInt32BE(at + 4)) parts.set(icns.toString('latin1', at, at + 4), icns.subarray(at + 8, at + icns.readUInt32BE(at + 4)));
+  for (const small of ['ic04', 'ic05']) assert.equal(parts.get(small)?.toString('latin1', 0, 4), 'ARGB', small);
+  for (const noise of ['icp4', 'icp5']) assert.equal(parts.has(noise), false, noise);
+});
+
 test('every command the panel calls is registered in the shell', async () => {
   const js = await read('../src/panel.js');
   const rust = await read('../src-tauri/src/lib.rs');
@@ -34,7 +42,7 @@ test('every command the panel calls is registered in the shell', async () => {
   for (const [, cmd] of js.matchAll(/invoke\('([a-z_]+)'/g)) assert.match(handler, new RegExp(`\\b${cmd}\\b`), cmd);
 });
 
-test('Settings and the Pulse window screens call only registered commands and load only local modules', async () => {
+test('Settings and the Vitals OS window screens call only registered commands and load only local modules', async () => {
   const rust = await read('../src-tauri/src/lib.rs');
   const handler = rust.slice(rust.indexOf('generate_handler!['));
   for (const [page, script] of [['settings.html', 'settings.js'], ['app.html', 'app.js']]) {
@@ -48,7 +56,31 @@ test('Settings and the Pulse window screens call only registered commands and lo
   }
 });
 
-test('the old Settings & privacy window is gone and remote Pulse pages get no native commands', async () => {
+test('the title bar has the colour of the page under it: the shell knows the grounds of our pages', async () => {
+  const shell = await read('../src-tauri/src/appwin.rs'), lib = await read('../src-tauri/src/lib.rs'), app = await read('../src/app.css'), settings = await read('../src/settings.css');
+  const colour = (pattern) => { const m = shell.match(pattern); assert.ok(m, String(pattern)); return `#${m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`.toUpperCase(); };
+  const light = colour(/\(_, false\) => \((\d+), (\d+), (\d+)\)/);
+  assert.match(app, new RegExp(`html, body \\{[^}]*background: ${light}`)); assert.match(settings, new RegExp(`--s-bg: ${light}`));
+  assert.match(app, new RegExp(`:root\\[data-theme="dark"\\] body \\{ background: ${colour(/\(Ground::Own, true\) => \((\d+), (\d+), (\d+)\)/)}`));
+  assert.match(settings, new RegExp(`--s-bg: ${colour(/\(Ground::Settings, true\) => \((\d+), (\d+), (\d+)\)/)}`));
+  assert.match(settings, /\.side \{[^}]*background: var\(--s-bg\)/, 'the side column stands on the same ground as the title bar');
+  assert.match(await read('../src/prefs.js'), /invoke\('window_ground', \{ dark \}\)/);
+  assert.match(lib.slice(lib.indexOf('generate_handler![')), /\bappwin::window_ground\b/);
+  for (const page of ['panel.js', 'app.js', 'settings.js']) assert.match(await read(`../src/${page}`), /followGround\(invoke\)/, page);
+});
+
+test('a state is a word, never a dot', async () => {
+  for (const css of ['../../../packages/companion/src/panel.css', '../src/settings.css']) assert.doesNotMatch(await read(css), /\.(pc-chip|status) i\b/, css);
+});
+
+test('the Windows installer takes a copy with the old name along', async () => {
+  const conf = JSON.parse(await read('../src-tauri/tauri.conf.json')), hooks = conf.bundle.windows.nsis.installerHooks;
+  const script = await read(`../src-tauri/${hooks}`);
+  assert.match(script, /!define OLD_NAME "Pulse"/); assert.match(script, /!macro NSIS_HOOK_PREINSTALL/); assert.match(script, /!macro NSIS_HOOK_POSTINSTALL/);
+  assert.equal(conf.productName, 'Vitals OS'); assert.equal(conf.identifier, 'com.pulse.work', 'data and sign-ins of installed copies stay');
+});
+
+test('the old Settings & privacy window is gone and remote Vitals OS pages get no native commands', async () => {
   const rust = await read('../src-tauri/src/lib.rs');
   assert.doesNotMatch(rust, /privacy\.html/);
   await assert.rejects(stat(new URL('../src/privacy.html', import.meta.url)));

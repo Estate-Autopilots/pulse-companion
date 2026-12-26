@@ -1,15 +1,15 @@
-import { pipSvg } from './companion/pip.js';
+import { markSvg } from './companion/mark.js';
 
 // The update lives outside the scrollable panel body, so its actions always have space.
 export function updateCard(root, { update, onInstall, onLater, onNotes, onResize, showPip = true }) {
   const card = document.createElement('section');
-  card.className = 'pc pc-update'; card.setAttribute('aria-label', 'Pulse update');
+  card.className = 'pc pc-update'; card.setAttribute('aria-label', 'Vitals OS update');
   const head = document.createElement('div'); head.className = 'pc-update-head';
   if (showPip) {
-    const pip = document.createElement('div'); pip.innerHTML = pipSvg({ mood: 'waking', size: 32, still: true });
+    const pip = document.createElement('div'); pip.innerHTML = markSvg(28);
     head.append(pip);
   }
-  head.append(Object.assign(document.createElement('p'), { className: 'pc-update-summary', textContent: 'A new Pulse is ready' }));
+  head.append(Object.assign(document.createElement('p'), { className: 'pc-update-summary', textContent: 'A new version is ready' }));
   const details = document.createElement('details');
   details.append(Object.assign(document.createElement('summary'), { textContent: "What's new" }));
   const notes = update.notes.trim();

@@ -1,5 +1,5 @@
 // The offline queue for attendance actions. A tap with no network is kept with the moment it happened and sent in
-// order once Pulse is reachable; the server accepts the original time for up to three hours and marks the entry as
+// order once Vitals OS is reachable; the server accepts the original time for up to three hours and marks the entry as
 // synced late, so HR can see it. Older items are not sent: the person is told to ask for a correction instead.
 import { applyLocal } from './view.js';
 
@@ -13,7 +13,7 @@ export function enqueue(queue, action, at, body = {}, id = uuid()) {
   const items = [...(queue ?? [])];
   const last = items.at(-1);
   if (last && last.action === action && at - last.at < 5000) return items;
-  if (items.length >= QUEUE_LIMIT) throw new Error('Too many offline actions. Connect to Pulse to sync them.');
+  if (items.length >= QUEUE_LIMIT) throw new Error('Too many offline actions. Connect to Vitals OS to sync them.');
   items.push({ id, action, at, body, tries: 0 });
   return items;
 }
@@ -36,7 +36,7 @@ export function settle(queue, id, outcome) {
   return (queue ?? []).filter((i) => i.id !== id);
 }
 
-/** How a server answer counts: network/5xx retry later; 4xx means Pulse refused it for good (e.g. already checked in). */
+/** How a server answer counts: network/5xx retry later; 4xx means Vitals OS refused it for good (e.g. already checked in). */
 export function outcomeOf(error) {
   if (!error) return 'ok';
   if (error.offline || error.gate || !error.status || error.status >= 500 || error.status === 429 || error.status === 401) return 'retry';

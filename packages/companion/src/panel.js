@@ -1,6 +1,6 @@
 // The companion panel as plain DOM: the desktop pop-up, the Chrome toolbar popup and the web widget all mount this,
-// so the three look and behave the same. Text is always set with textContent; Pip is static markup from pip.js.
-import { pipSvg } from './pip.js';
+// so the three look and behave the same. Text is always set with textContent; the mark is static markup from mark.js.
+import { markSvg } from './mark.js';
 import { MODES } from './view.js';
 
 const ICONS = {
@@ -8,6 +8,7 @@ const ICONS = {
   'check-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   'break-start': '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
   'break-end': '<path d="m6 3 14 9-14 9z"/>',
+  retry: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
   open: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -51,22 +52,23 @@ export function mountPanel(root, handlers = {}) {
     shape = key;
     const card = el('section', `pc${ui.compact ? ' pc-compact' : ''}`);
     card.dataset.state = view.state;
-    card.setAttribute('aria-label', 'Pulse companion');
+    card.setAttribute('aria-label', 'Vitals OS companion');
     if (ui.busy) card.setAttribute('aria-busy', 'true');
 
     const head = el('header', 'pc-head');
     if (ui.showPip !== false) {
       const pip = el('div', 'pc-pip');
-      pip.innerHTML = pipSvg({ mood: view.mood, size: ui.compact ? 56 : 68, still: !!ui.still });
+      pip.innerHTML = markSvg(ui.compact ? 36 : 44);
       head.append(pip);
     }
     const hello = el('div', 'pc-hello');
-    if (view.greeting) hello.append(el('p', 'pc-greet', view.greeting));
+    if (view.greeting && !ui.compact) hello.append(el('p', 'pc-greet', view.greeting)); // compact: the name stands above it already
     hello.append(el('h2', 'pc-title', view.title));
-    const chip = el('span', 'pc-chip');
-    chip.dataset.tone = view.chip?.tone ?? 'neutral';
-    chip.append(el('i'), el('span', '', view.chip?.text ?? ''));
-    hello.append(chip);
+    if (view.chip) {
+      const chip = el('span', 'pc-chip', view.chip.text);
+      chip.dataset.tone = view.chip.tone ?? 'neutral';
+      hello.append(chip);
+    }
     head.append(hello);
     if (ui.tools?.length) {
       const tools = el('div', 'pc-tools');
@@ -104,7 +106,7 @@ export function mountPanel(root, handlers = {}) {
     const actions = el('div', 'pc-actions');
     for (const a of view.actions) {
       const b = button(a.label, `pc-btn${a.primary ? ' pc-primary' : ''}`, a.id, { 'data-action': a.id, 'data-focus-key': `action:${a.id}` });
-      b.disabled = !!ui.busy;
+      b.disabled = !!ui.busy && a.id !== 'retry'; // the way out of a call that hangs stays open
       b.addEventListener('click', () => handlers.onAction?.(a.id));
       actions.append(b);
     }
@@ -124,7 +126,7 @@ export function mountPanel(root, handlers = {}) {
       w.addEventListener('click', () => handlers.onOpen?.(view.waiting.href));
       links.append(w);
     }
-    const open = button(ui.openLabel ?? 'Open Pulse', 'pc-link', 'open', { 'data-focus-key': 'open' });
+    const open = button(ui.openLabel ?? 'Open Vitals OS', 'pc-link', 'open', { 'data-focus-key': 'open' });
     open.addEventListener('click', () => handlers.onOpen?.('/me'));
     links.append(open);
     foot.append(links);
@@ -148,27 +150,27 @@ export function mountPanel(root, handlers = {}) {
 /**
  * The sign-in view shared by the desktop panel and the Chrome popup.
  * model: { phase: 'start' | 'code' | 'awaiting' | 'password' | 'gate' | 'error', code, message, busy, still, place }
- * place names whose Pulse this is ("Northwind Studio’s Pulse"), asked before the code is requested; 'awaiting' is a
+ * place names which company this is ("Northwind Studio on Vitals OS"), asked before the code is requested; 'awaiting' is a
  * code the person approved that waits for the company's admin.
  * handlers: onPair(), onCancel(), onPassword({ username, password, code }), onDemo(), onOpenUrl()
  */
 export function renderConnect(root, model, handlers = {}) {
   const card = el('section', 'pc pc-connect');
-  card.setAttribute('aria-label', 'Connect Pulse');
+  card.setAttribute('aria-label', 'Connect Vitals OS');
   const head = el('header', 'pc-head');
   const pip = el('div', 'pc-pip');
   const waiting = model.phase === 'code' || model.phase === 'awaiting';
-  pip.innerHTML = pipSvg({ mood: waiting ? 'waking' : 'idle', size: 68, still: !!model.still });
+  pip.innerHTML = markSvg(48);
   const hello = el('div', 'pc-hello');
-  const title = model.phase === 'code' ? 'Approve in your browser' : model.phase === 'awaiting' ? 'Waiting for your admin' : model.place ? `Join ${model.place}?` : 'Connect to Pulse';
-  hello.append(el('p', 'pc-greet', 'Hi, I’m Pip'), el('h2', 'pc-title', title));
+  const title = model.phase === 'code' ? 'Approve in your browser' : model.phase === 'awaiting' ? 'Waiting for your admin' : model.place ? `Join ${model.place}?` : 'Connect to Vitals OS';
+  hello.append(el('p', 'pc-greet', 'Welcome'), el('h2', 'pc-title', title));
   head.append(pip, hello);
   card.append(head);
 
   if (waiting) {
     card.append(el('p', 'pc-sub', model.phase === 'code'
-      ? `Your browser opened ${model.place ?? 'Pulse'}. Check that it shows this code, then press Approve.`
-      : `Your admin approves new computers for ${model.place ?? 'Pulse'}. Pulse keeps waiting for up to a day, even after a restart.`));
+      ? `Your browser opened ${model.place ?? 'Vitals OS'}. Check that it shows this code, then press Approve.`
+      : `Your admin approves new computers for ${model.place ?? 'Vitals OS'}. Vitals OS keeps waiting for up to a day, even after a restart.`));
     const code = el('p', 'pc-code', model.code ?? '');
     code.setAttribute('aria-label', `Code ${String(model.code ?? '').split('').join(' ')}`);
     card.append(code);
@@ -191,7 +193,7 @@ export function renderConnect(root, model, handlers = {}) {
       l.append(i);
       return l;
     };
-    form.append(field('Pulse username', 'username', 'text', 'username'), field('Password', 'password', 'password', 'current-password'));
+    form.append(field('Vitals OS username', 'username', 'text', 'username'), field('Password', 'password', 'password', 'current-password'));
     if (model.twoStep) form.append(field('Authenticator or recovery code', 'code', 'text', 'one-time-code'));
     const submit = button(model.twoStep ? 'Verify' : 'Sign in', 'pc-btn pc-primary');
     submit.type = 'submit';
@@ -210,7 +212,7 @@ export function renderConnect(root, model, handlers = {}) {
   } else {
     card.append(el('p', 'pc-sub', 'Check in, take a break and check out in one click — with the same rules as My desk.'));
     const row = el('div', 'pc-actions pc-stack');
-    const pair = button('Sign in with your Pulse account', 'pc-btn pc-primary', 'open');
+    const pair = button('Sign in with your Vitals OS account', 'pc-btn pc-primary', 'open');
     pair.disabled = !!model.busy;
     pair.addEventListener('click', () => handlers.onPair?.());
     row.append(pair);

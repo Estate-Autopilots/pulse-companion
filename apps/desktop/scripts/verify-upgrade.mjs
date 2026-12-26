@@ -1,6 +1,6 @@
 // Hosted Windows/macOS acceptance of immutable released builds. Never use staff accounts.
 import {execFileSync,spawn} from 'node:child_process';
-import {readFile,mkdir,open} from 'node:fs/promises';
+import {readFile,readdir,mkdir,open} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 const [fromTag,toTag,scenario="upgrade"]=process.argv.slice(2);
 if(!["upgrade","rollback"].includes(scenario))throw Error("Unknown acceptance scenario");for(const tag of [fromTag,toTag])if(!/^companion-v\d+\.\d+\.\d+-[a-f0-9]+$/.test(tag??''))throw Error('Use exact immutable release tags');
@@ -11,15 +11,18 @@ gh('release','download',toTag,'-R',repo,'--pattern','latest.json','--dir',dir);
 const manifest=JSON.parse(await readFile(join(dir,'latest.json'),'utf8'));
 const previous=fromTag.match(/^companion-v(\d+\.\d+\.\d+)-/)[1];
 if(manifest.version!==toTag.match(/^companion-v(\d+\.\d+\.\d+)-/)[1])throw Error('Release tag/manifest mismatch');
+// The app was called Pulse up to 1.0.2 and its files up to 1.2.0: they are found by their ending, not by the name.
+const only=async(folder,ending)=>{const found=(await readdir(folder)).filter(n=>n.endsWith(ending));if(found.length!==1)throw Error(`Expected one ${ending}, found ${found.length}`);return found[0];};
 let exe;
 if(process.platform==='win32'){
  const destination=join(process.env.LOCALAPPDATA,'PulseUpgradeAcceptance');
- execFileSync(join(dir,`Pulse-${previous}-windows-setup.exe`),['/S',`/D=${destination}`],{stdio:'inherit'});
+ execFileSync(join(dir,await only(dir,'-windows-setup.exe')),['/S',`/D=${destination}`],{stdio:'inherit'});
  exe=join(destination,'pulse-desktop.exe');
 }else if(process.platform==='darwin'){
  const mount=join(dir,'mount'),apps=join(dir,'Applications');await mkdir(mount,{recursive:true});await mkdir(apps,{recursive:true});
- execFileSync('hdiutil',['attach',join(dir,`Pulse-${previous}-mac-universal.dmg`),'-readonly','-nobrowse','-mountpoint',mount]);
- execFileSync('ditto',[join(mount,'Pulse.app'),join(apps,'Pulse.app')]);execFileSync('hdiutil',['detach',mount]);exe=join(apps,'Pulse.app','Contents','MacOS','pulse-desktop');
+ execFileSync('hdiutil',['attach',join(dir,await only(dir,'-mac-universal.dmg')),'-readonly','-nobrowse','-mountpoint',mount]);
+ const app=await only(mount,'.app');
+ execFileSync('ditto',[join(mount,app),join(apps,app)]);execFileSync('hdiutil',['detach',mount]);exe=join(apps,app,'Contents','MacOS','pulse-desktop');
 }else throw Error('Native updater acceptance requires Windows/macOS');
 const probe=join(dir,'installed-version.txt');
 async function waitFile(file,expect,timeout=180000){

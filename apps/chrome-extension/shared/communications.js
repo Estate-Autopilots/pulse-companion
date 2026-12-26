@@ -1,7 +1,7 @@
-// Inbox and conversations reuse Pulse's member-scoped routes. No second chat storage.
+// Inbox and conversations reuse Vitals OS's member-scoped routes. No second chat storage.
 // The shell is the companion's frame on every surface: who is signed in, a segmented Today / Inbox / Chats control
 // with unread pills, one actionable banner only when a ping cannot arrive, and a messenger-style Chats tab.
-import { pipSvg } from './pip.js';
+import { localClock } from './time.js';
 
 export function createFeed({call,load=()=>null,save=()=>{},acknowledge=async()=>{},onSnapshot=()=>{},onPing=()=>{},onError=()=>{}}){
  let session=null,cursor=null,page=null,busy=false,epoch=0,seen=new Set();
@@ -141,15 +141,15 @@ function pill(count, label) {
 
 /**
  * The companion shell. Options: call(path, body), onOpen(href), onSwitch(), onResize(), onFixPings() (or the older
- * onEnablePings()), isVisible(), platform, tools: [{ id, label, icon, onClick }], store: { get(key, fallback), set(key, value) }.
+ * onEnablePings()), isVisible(), platform, tools: [{ id, label, icon, onClick }], store: { get(key, fallback), set(key, value) }, clock().
  */
-export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},onEnablePings,onFixPings=onEnablePings,isVisible=()=>true,platform='desktop',tools=null,store=null}){
+export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},onEnablePings,onFixPings=onEnablePings,isVisible=()=>true,platform='desktop',tools=null,store=null,clock=Date.now}){
  const shell = element('section', undefined, 'pc-communications');
  shell.dataset.platform = platform;
- // Top bar: who is signed in and the host's tools (desktop: Pulse window, Settings, Hide).
+ // Top bar: who is signed in and the host's tools (desktop: Vitals OS window, Settings, Hide).
  const bar = element('header', undefined, 'pc-bar');
  const me = element('div', undefined, 'pc-me');
- const meAvatar = avatar('Pulse', { size: 'sm' }), name = element('strong', 'Pulse');
+ const meAvatar = avatar('Vitals OS', { size: 'sm' }), name = element('strong', 'Vitals OS');
  me.append(meAvatar, name);
  bar.append(me);
  const barTools = element('div', undefined, 'pc-bar-tools');
@@ -231,7 +231,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   const groups = inboxGroups(inbox);
   if (!groups.length) {
    const empty = element('div', undefined, 'pc-empty');
-   const pip = element('div', undefined, 'pc-empty-pip'); pip.innerHTML = pipSvg({ mood: 'done', size: 72, uid: 'inbox-empty' });
+   const pip = element('div', undefined, 'pc-empty-pip'); pip.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
    empty.append(pip, element('h3', 'All caught up', 'pc-empty-title'), element('p', 'Requests, mentions and updates for you land here.', 'pc-empty-text'));
    content.append(empty); return;
   }
@@ -244,7 +244,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
     const item = element('button', undefined, `pc-row pc-inbox-row${row.readAt ? '' : ' pc-unread'}`); item.type = 'button';
     const icon = element('span', undefined, `pc-kind pc-kind-${row.kind ?? 'update'}`); icon.insertAdjacentHTML('beforeend', glyph(row.kind, 16));
     const body = element('span', undefined, 'pc-row-body');
-    body.append(element('span', row.title, 'pc-row-title pc-wrap'), element('time', shortTime(row.at), 'pc-row-time'));
+    body.append(element('span', row.title, 'pc-row-title pc-wrap'), element('time', shortTime(row.at, clock()), 'pc-row-time'));
     const action = element('span', primaryAction(row), 'pc-row-action');
     item.append(icon, body, action);
     item.setAttribute('aria-label', `${row.readAt ? '' : 'Unread. '}${row.title}. ${primaryAction(row)}`);
@@ -291,7 +291,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   const group = ch.kind !== 'direct';
   const body = element('span', undefined, 'pc-row-body');
   const top = element('span', undefined, 'pc-row-top');
-  top.append(element('span', ch.name, 'pc-row-title'), element('time', ch.lastAt ? shortTime(ch.lastAt) : '', 'pc-row-time'));
+  top.append(element('span', ch.name, 'pc-row-title'), element('time', ch.lastAt ? shortTime(ch.lastAt, clock()) : '', 'pc-row-time'));
   const bottom = element('span', undefined, 'pc-row-bottom');
   const preview = ch.preview ? `${group && ch.previewAuthor ? `${ch.previewAuthor.split(' ')[0]}: ` : ''}${ch.preview}` : group ? (ch.members ? `${ch.members} members` : 'Group') : 'Say hello';
   bottom.append(element('span', preview, 'pc-row-preview'));
@@ -346,7 +346,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   head.append(
    iconButton('back', 'Back to chats', () => { selected = null; draw(); }, 'pc-icon-btn pc-back'),
    avatar(ch?.name ?? 'Conversation', { group: !!ch && ch.kind !== 'direct', size: 'sm' }), title,
-   iconButton('open', 'Open in Pulse for files and threads', () => onOpen(selectedHref ?? `/chats?channel=${selected}`), 'pc-icon-btn'),
+   iconButton('open', 'Open in Vitals OS for files and threads', () => onOpen(selectedHref ?? `/chats?channel=${selected}`), 'pc-icon-btn'),
   );
   messagesHost = element('div', undefined, 'pc-messages'); messagesHost.setAttribute('role', 'log'); messagesHost.setAttribute('aria-label', 'Recent messages'); messagesHost.tabIndex = 0;
   const form = element('form', undefined, 'pc-composer');
@@ -368,7 +368,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
   if (!messages.length) { messagesHost.append(element('p', 'No messages yet. Say hello.', 'pc-empty-text pc-center')); return; }
   let lastDay = '', lastAuthor = '', lastAt = 0;
   for (const m of messages) {
-   const at = Date.parse(m.createdAt), day = dayLabel(m.createdAt);
+   const at = Date.parse(m.createdAt), day = dayLabel(m.createdAt, clock());
    if (day !== lastDay) { const sep = element('div', undefined, 'pc-day'); sep.append(element('span', day)); messagesHost.append(sep); lastDay = day; lastAuthor = ''; }
    const mine = !!viewer && m.authorId === viewer;
    const continued = m.authorId === lastAuthor && at - lastAt < 5 * 60000;
@@ -377,7 +377,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
    bubble.append(element('p', m.removed ? 'Message removed' : m.body, m.removed ? 'pc-removed' : undefined));
    const meta = element('span', undefined, 'pc-bubble-meta');
    if (m.attachments?.length || m.replies) meta.append(element('span', [m.attachments?.length ? `${m.attachments.length} file${m.attachments.length > 1 ? 's' : ''}` : '', m.replies ? `${m.replies} repl${m.replies > 1 ? 'ies' : 'y'}` : ''].filter(Boolean).join(' · ')));
-   meta.append(element('time', new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
+   meta.append(element('time', localClock(at)));
    bubble.append(meta);
    messagesHost.append(bubble);
    lastAuthor = m.authorId; lastAt = at;
@@ -417,7 +417,7 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
  return {todayHost:today,attach,refresh,status,pingIssue:showPingIssue,
   snapshot(state){
    if(person&&state.person?.id!==person.id){inbox=[];channels=[];selected=null;selectedHref=null;conversation=null;tab='today';}
-   person=state.person;viewer=person?.id??viewer;name.textContent=person?.name??'Pulse';meAvatar.textContent=initials(person?.name??'Pulse');meAvatar.style.setProperty('--pc-hue',String(hueOf(person?.name)));
+   person=state.person;viewer=person?.id??viewer;name.textContent=person?.name??'Vitals OS';meAvatar.textContent=initials(person?.name??'Vitals OS');meAvatar.style.setProperty('--pc-hue',String(hueOf(person?.name)));
    counts=state.counts??{};showCounts();
    if(state.suppression)status(state.suppression);void refresh();
   },
@@ -431,4 +431,4 @@ export function mountCommunications(root,{call,onOpen,onSwitch,onResize=()=>{},o
 }
 
 /** Notification preferences as plain rows, for the desktop Settings sheet and the Chrome settings view. */
-export const PING_TYPES = { chat: ['Group and direct messages', 'New messages in conversations you belong to'], mention: ['Mentions', 'When someone @mentions you'], reply: ['Thread replies', 'Replies in threads you take part in'], approval: ['Approvals waiting', 'Requests that need your decision'], decision: ['Request decisions', 'When your leave or correction is decided'], policy: ['Policy updates', 'New or changed company policies'], holiday: ['Holidays', 'Upcoming holidays and changes'], payroll: ['Salary credited', 'When payroll is processed'], task: ['Task assignments', 'Work assigned to you'], update: ['Other updates', 'Anything else Pulse tells you'] };
+export const PING_TYPES = { chat: ['Group and direct messages', 'New messages in conversations you belong to'], mention: ['Mentions', 'When someone @mentions you'], reply: ['Thread replies', 'Replies in threads you take part in'], approval: ['Approvals waiting', 'Requests that need your decision'], decision: ['Request decisions', 'When your leave or correction is decided'], policy: ['Policy updates', 'New or changed company policies'], holiday: ['Holidays', 'Upcoming holidays and changes'], payroll: ['Salary credited', 'When payroll is processed'], task: ['Task assignments', 'Work assigned to you'], update: ['Other updates', 'Anything else Vitals OS tells you'] };

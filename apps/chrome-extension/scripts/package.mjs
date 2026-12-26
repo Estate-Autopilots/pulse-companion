@@ -12,7 +12,7 @@ async function walk(dir) {
   for (const e of await readdir(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name) || e.name.startsWith('.')) continue;
     const p = join(dir, e.name);
-    if (e.isDirectory()) files.push(...await walk(p)); else if (/\.(js|html|css|json|png)$/.test(e.name)) files.push(p);
+    if (e.isDirectory()) files.push(...await walk(p)); else if (/\.(js|html|css|json|png|woff2|txt)$/.test(e.name)) files.push(p);
   }
   return files.sort();
 }

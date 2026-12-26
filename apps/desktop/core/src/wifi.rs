@@ -7,7 +7,7 @@ use serde::Serialize;
 pub struct Wifi {
     pub ssid: Option<String>,
     pub bssid: Option<String>,
-    /// The OS hides Wi-Fi names until Pulse may use Location (Windows 11 24H2+, macOS 14.4+).
+    /// The OS hides Wi-Fi names until Vitals OS may use Location (Windows 11 24H2+, macOS 14.4+).
     pub needs_location: bool,
 }
 

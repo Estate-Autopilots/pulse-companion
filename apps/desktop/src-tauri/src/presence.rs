@@ -1,5 +1,5 @@
 //! Laptop office presence. With the person's opt-in, this computer reports which Wi-Fi it is on (name and access
-//! point only) to the same presence endpoint phones use; Pulse's gateway adds whether the request came from the
+//! point only) to the same presence endpoint phones use; Vitals OS's gateway adds whether the request came from the
 //! office public IP. The server applies triangulation and dwell confirmation, HR policy and the person's own
 //! auto-check-in choice. Nothing is sent while the opt-in is off; no location, history or other networks are read.
 //! ATT: each report also says whether the laptop was in use in the last five minutes (yes/no only).
@@ -73,7 +73,7 @@ fn send(app: &AppHandle, device: &str, c: Choice, w: &Wifi) -> Result<Value, Str
 }
 
 fn record(app: &AppHandle, device: &str, c: Choice, w: &Wifi, result: Result<Value, String>) -> Value {
-    if current_device(app).as_deref() != Some(device) { return json!({"consent":false,"autoConsent":false,"wifi":{},"server":null,"error":"Your Pulse sign-in changed. Try again."}); }
+    if current_device(app).as_deref() != Some(device) { return json!({"consent":false,"autoConsent":false,"wifi":{},"server":null,"error":"Your Vitals OS sign-in changed. Try again."}); }
     let checked_in = result.as_ref().ok().and_then(|r| r["checkedIn"].as_bool()).unwrap_or(false);
     let status = json!({
         "deviceId": device, "consent": c.consent, "autoConsent": c.auto_consent,

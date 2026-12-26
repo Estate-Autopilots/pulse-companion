@@ -43,7 +43,7 @@ export function dueReminders(payload, prefs, at, shown = []) {
     const away = liveSeconds(payload.entry, at).onBreak;
     if (away >= p.breakMinutes * 60) add({ id: `break:${payload.entry.breakStartedAt}`, kind: 'break-back', action: 'break-end', title: 'Back from your break?', body: `You’ve been away ${duration(away)}. Tap when you’re back.` });
   }
-  // ATT: with automatic check-out on, Pulse checks out when someone leaves and asks only on a conflict: no local
+  // ATT: with automatic check-out on, Vitals OS checks out when someone leaves and asks only on a conflict: no local
   // "Shift is over" on top of that.
   const serverCheckout = payload.presence?.autoCheckOut === true;
   if (p.checkOut && !serverCheckout && (state === 'in' || state === 'break') && Number.isFinite(end) && at >= checkOutAt(payload, end)) {

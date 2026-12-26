@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pulse",
-  "version": "1.0.0",
-  "description": "Check in, take a break and check out in one click, with Pip, the Pulse bot. Optional work-context totals stay off unless you turn them on.",
+  "name": "Vitals OS",
+  "version": "1.1.1",
+  "description": "Check in, take a break and check out in one click. New messages and your day, without opening a tab.",
   "permissions": [
     "storage",
     "alarms",
@@ -12,6 +12,7 @@
     "identity.email"
   ],
   "host_permissions": [
+    "https://app.vitalsos.ai/*",
     "https://pulse.estateautopilots.com/*"
   ],
   "optional_host_permissions": [
@@ -25,14 +26,15 @@
     "https://canva.com/*",
     "https://www.figma.com/*",
     "https://figma.com/*",
-    "https://*.estateautopilots.com/*"
+    "https://*.estateautopilots.com/*",
+    "https://*.vitalsos.ai/*"
   ],
   "background": {
     "service_worker": "worker.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Pulse",
+    "default_title": "Vitals OS",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

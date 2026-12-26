@@ -3249,10 +3249,11 @@ dependencies = [
 
 [[package]]
 name = "pulse-desktop"
-version = "1.0.2"
+version = "1.3.0"
 dependencies = [
  "keyring",
  "mac-usernotifications",
+ "objc2",
  "pulse-desktop-core",
  "reqwest 0.12.28",
  "security-framework 3.7.0",

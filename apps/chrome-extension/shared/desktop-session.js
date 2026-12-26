@@ -25,6 +25,8 @@ export class DesktopSession {
     // An unpaired or different device must never replay the previous sign-in's work.
     if (!owner || saved?.owner !== owner) this.write(null);
   }
+  /** Gives up a call that never answers: a late answer no longer counts, and saved taps go again with their own ids. */
+  restart() { this.generation++; this.tail = Promise.resolve(); }
   save() {
     this.write({ owner: this.owner, payload: this.payload ? snapshot(this.payload) : null,
       queue: this.queue, confirmedAt: this.confirmedAt, offset: this.offset, notice: this.notice });

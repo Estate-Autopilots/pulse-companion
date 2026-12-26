@@ -1,22 +1,22 @@
 // Gateway client for the native companions: token-only calls to /api/native/v0 with single-flight refresh,
-// browser pairing ("Sign in with your Pulse account") and clear errors for offline and for the outer Access gate.
+// browser pairing ("Sign in with your Vitals OS account") and clear errors for offline and for the outer Access gate.
 import { actionRequest } from './view.js';
 
 export const DEFAULT_BASE = 'https://app.vitalsos.ai/api/native/v0';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/** Pulse is unreachable because the site's outer sign-in gate (Cloudflare Access) answered instead of Pulse. */
+/** Vitals OS is unreachable because the site's outer sign-in gate (Cloudflare Access) answered instead of Vitals OS. */
 export class GateError extends Error {
-  constructor() { super('Pulse’s front door is not open for apps yet. Your admin needs to allow app access; until then use Pulse in the browser.'); this.gate = true; }
+  constructor() { super('Vitals OS does not let apps in yet. Your admin needs to allow app access; until then use Vitals OS in the browser.'); this.gate = true; }
 }
 export class OfflineError extends Error {
-  constructor() { super('You’re offline. Pulse will catch up when you’re back online.'); this.offline = true; }
+  constructor() { super('You’re offline. Vitals OS will catch up when you’re back online.'); this.offline = true; }
 }
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-/** The web page where the person approves a pairing code, on the same Pulse site as the gateway. */
+/** The web page where the person approves a pairing code, on the same Vitals OS site as the gateway. */
 export function verifyUrl(base, code, expectedPerson) {
   const u = new URL(base);
   return `${u.origin}/connect?code=${encodeURIComponent(code)}${expectedPerson?`&expected=${encodeURIComponent(expectedPerson)}`:''}`;
@@ -25,7 +25,7 @@ export function verifyUrl(base, code, expectedPerson) {
 export function checkBase(base) {
   const u = new URL(base);
   const local = u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname);
-  if ((u.protocol !== 'https:' && !local) || u.username || u.password || u.search || u.hash) throw new Error('Use the secure Pulse address (https://…)');
+  if ((u.protocol !== 'https:' && !local) || u.username || u.password || u.search || u.hash) throw new Error('Use the secure Vitals OS address (https://…)');
   return base.replace(/\/+$/, '');
 }
 
@@ -48,14 +48,14 @@ export function createClient({ base = DEFAULT_BASE, fetchImpl = globalThis.fetch
       });
     } catch { throw new OfflineError(); }
     if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400)) throw new GateError();
-    if (!(r.headers.get('content-type') ?? '').includes('json')) throw r.status >= 500 ? new ApiError(r.status, 'Pulse is not answering right now') : new GateError();
+    if (!(r.headers.get('content-type') ?? '').includes('json')) throw r.status >= 500 ? new ApiError(r.status, 'Vitals OS is not answering right now') : new GateError();
     let data;
-    try { data = await r.json(); } catch { throw new ApiError(r.status, 'Pulse sent an unreadable answer'); }
+    try { data = await r.json(); } catch { throw new ApiError(r.status, 'Vitals OS sent an unreadable answer'); }
     return { r, data };
   }
 
   const changedSession = current => {
-    const e = new ApiError(current ? 409 : 401, 'Your Pulse sign-in changed. Try again.');
+    const e = new ApiError(current ? 409 : 401, 'Your Vitals OS sign-in changed. Try again.');
     if (!current) e.signedOut = true;
     return e;
   };
@@ -72,7 +72,7 @@ export function createClient({ base = DEFAULT_BASE, fetchImpl = globalThis.fetch
     if (!latest || latest.deviceId !== old.deviceId || latest.refreshToken !== old.refreshToken) {
       throw changedSession(latest);
     }
-    if (!r.ok || !TOKEN.test(data.accessToken ?? '') || !TOKEN.test(data.refreshToken ?? '')) { await store.clear(); const e = new ApiError(401, 'This device was signed out of Pulse. Sign in again.'); e.signedOut = true; throw e; }
+    if (!r.ok || !TOKEN.test(data.accessToken ?? '') || !TOKEN.test(data.refreshToken ?? '')) { await store.clear(); const e = new ApiError(401, 'This device was signed out of Vitals OS. Sign in again.'); e.signedOut = true; throw e; }
     const next = { ...old, accessToken: data.accessToken, refreshToken: data.refreshToken };
     await store.set(next);
     return next;
@@ -80,7 +80,7 @@ export function createClient({ base = DEFAULT_BASE, fetchImpl = globalThis.fetch
 
   async function call(path, body, { auth = true } = {}) {
     let tokens = auth ? await store.get() : null;
-    if (auth && !tokens?.accessToken && !tokens?.refreshToken) { const e = new ApiError(401, 'Sign in to Pulse first'); e.signedOut = true; throw e; }
+    if (auth && !tokens?.accessToken && !tokens?.refreshToken) { const e = new ApiError(401, 'Sign in to Vitals OS first'); e.signedOut = true; throw e; }
     // A stored device without a live access credential (e.g. after a browser restart) rotates first.
     if (auth && !tokens.accessToken) { refreshing ??= refresh(tokens).finally(() => { refreshing = null; }); tokens = await refreshing; }
     let { r, data } = await send(path, body, tokens?.accessToken);
@@ -91,7 +91,7 @@ export function createClient({ base = DEFAULT_BASE, fetchImpl = globalThis.fetch
     }
     if(auth){const latest=await store.get();if(!latest||latest.deviceId!==tokens.deviceId)throw changedSession(latest);}
     if (!r.ok) {
-      const e = new ApiError(r.status, data?.error ?? `Pulse answered ${r.status}`);
+      const e = new ApiError(r.status, data?.error ?? `Vitals OS answered ${r.status}`);
       if (r.status === 401) { await store.clear(); e.signedOut = true; }
       if (r.status === 429) e.retryAfter = Number(r.headers.get('retry-after') ?? 30);
       throw e;
@@ -104,7 +104,7 @@ export function createClient({ base = DEFAULT_BASE, fetchImpl = globalThis.fetch
     call,
     companion: () => call('companion'),
     act: (action, extra = {}) => { const { path, body } = actionRequest(action, extra); return call(path, body); },
-    /** Step 1 of browser sign-in: a short code the person approves on the Pulse site. */
+    /** Step 1 of browser sign-in: a short code the person approves on the Vitals OS site. */
     pairStart: (platform, name) => call('native/pair/start', { platform, name }, { auth: false }),
     /** Step 2: ask until the person approves; on approval the tokens are stored and returned once. */
     async pairPoll(pairId, pollSecret) {

@@ -1,8 +1,8 @@
-// The Pulse window's own screens, shown before the Pulse web app takes over: connect this computer, opening a
-// saved sign-in, offline, or a problem signing the window in. Once signed in, Rust loads Pulse itself.
+// The Vitals OS window's own screens, shown before the Vitals OS web app takes over: connect this computer, opening a
+// saved sign-in, offline, or a problem signing the window in. Once signed in, Rust loads Vitals OS itself.
 import { renderConnect } from './companion/panel.js';
-import { pipSvg } from './companion/pip.js';
-import { applyTheme, store } from './prefs.js';
+import { markSvg } from './companion/mark.js';
+import { applyTheme, followGround, store } from './prefs.js';
 import { renderAddress, saveAddress } from './address.js';
 import { ADMIN_WAIT, follow, learnCompany, place } from './pairing.js';
 
@@ -10,12 +10,12 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const root = document.getElementById('app');
 const failure = (e) => { try { return JSON.parse(String(e?.message ?? e)); } catch { return { message: String(e?.message ?? e ?? 'Something went wrong') }; } };
 let connect = { phase: 'start' }, address = {}, session = {}, stopPoll = () => {}, retryTimer = null, current = '';
-applyTheme();
+applyTheme(); followGround(invoke);
 
-function screen({ mood, title, text, actions = [], live = 'polite' }) {
+function screen({ title, text, actions = [], live = 'polite' }) {
   const card = Object.assign(document.createElement('section'), { className: 'pc app-card' });
   card.setAttribute('role', 'status'); card.setAttribute('aria-live', live);
-  const pip = document.createElement('div'); pip.className = 'pc-pip app-pip'; pip.innerHTML = pipSvg({ mood, size: 120, uid: 'app' });
+  const pip = document.createElement('div'); pip.className = 'pc-pip app-pip'; pip.innerHTML = markSvg(64);
   const h = Object.assign(document.createElement('h1'), { className: 'pc-title app-title', textContent: title });
   const p = Object.assign(document.createElement('p'), { className: 'pc-sub app-text', textContent: text });
   const row = document.createElement('div'); row.className = 'pc-actions pc-stack';
@@ -32,17 +32,17 @@ function screen({ mood, title, text, actions = [], live = 'polite' }) {
 function show(state, message) {
   current = state;
   clearInterval(retryTimer);
-  if (state === 'restoring') screen({ mood: 'waking', title: 'Opening your saved sign-in…', text: 'Your account stays protected on this computer. This takes a moment.' });
+  if (state === 'restoring') screen({ title: 'Opening your saved sign-in…', text: 'Your account stays protected on this computer. This takes a moment.' });
   else if (state === 'offline') {
-    screen({ mood: 'sleepy', title: 'You’re offline', text: 'Pulse opens as soon as this computer is back online. Check-ins you make in the quick panel are saved and sent later.', actions: [['Try again', () => go(), true]] });
+    screen({ title: 'You’re offline', text: 'Vitals OS opens as soon as this computer is back online. Check-ins you make in the quick panel are saved and sent later.', actions: [['Try again', () => go(), true]] });
     retryTimer = setInterval(() => go(), 15000);
-  } else if (state === 'error') screen({ mood: 'idle', title: 'Pulse could not open here', text: message ?? 'Something went wrong while signing this window in.', actions: [['Try again', () => go(), true], ['Open in the browser', () => void invoke('open_in_browser', { path: '/me' })]], live: 'assertive' });
+  } else if (state === 'error') screen({ title: 'Vitals OS could not open here', text: message ?? 'Something went wrong while signing this window in.', actions: [['Try again', () => go(), true], ['Open in the browser', () => void invoke('open_in_browser', { path: '/me' })]], live: 'assertive' });
   else if (state === 'signed-out') signedOut(message);
-  else screen({ mood: 'waking', title: 'Opening Pulse…', text: 'Just a moment.' });
+  else screen({ title: 'Opening Vitals OS…', text: 'Just a moment.' });
 }
 
 function signedOut(message) {
-  // A new computer first learns which Pulse it belongs to; sign-in appears once the address passes the probe.
+  // A new computer first learns which company it belongs to; sign-in appears once the address passes the probe.
   if (!session.base) { renderAddress(root, address, { onSave: saveAndConnect }); root.firstElementChild?.classList.add('app-card', 'app-connect'); return; }
   // While the quick panel waits for the admin (after a restart), this window shows the wait; the panel polls.
   if (connect.phase === 'start' && session.awaitingAdmin) connect = { phase: 'awaiting', code: session.awaitingAdmin.code, message: ADMIN_WAIT };
@@ -56,7 +56,7 @@ function signedOut(message) {
   const card = root.firstElementChild;
   card?.classList.add('app-card', 'app-connect');
   const sub = card?.querySelector('.pc-sub');
-  if (sub && connect.phase === 'start') sub.textContent = 'Your whole Pulse, in its own window: today, inbox, chats, leave and more. Sign in once with your Pulse account — you approve it in your browser, no password typed here.';
+  if (sub && connect.phase === 'start') sub.textContent = 'All of Vitals OS in its own window: today, inbox, chats, leave and more. Sign in once with your Vitals OS account — you approve it in your browser, no password typed here.';
 }
 
 async function saveAndConnect(value) {
@@ -67,7 +67,7 @@ async function saveAndConnect(value) {
 }
 
 async function pair() {
-  connect = { phase: 'start', busy: true, message: 'Opening Pulse in your browser…' }; signedOut();
+  connect = { phase: 'start', busy: true, message: 'Opening Vitals OS in your browser…' }; signedOut();
   try {
     const started = await invoke('companion_pair_start', { expectedPerson: store.get('expectedPerson', null), base: session.base });
     connect = { phase: 'code', code: started.code, message: 'Waiting for your approval…' }; signedOut();

@@ -38,7 +38,7 @@ test("manifest records build identity and hashes each Windows installer", async 
 test("installer verification rejects size or hash mismatches", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "pulse-build-verify-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const installer = path.join(directory, "Pulse-setup.exe");
+  const installer = path.join(directory, "Vitals-OS-setup.exe");
   await writeFile(installer, "synthetic installer bytes");
   const expected = await inspectInstaller(installer);
 

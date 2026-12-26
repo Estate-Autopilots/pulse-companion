@@ -32,7 +32,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: ${{ inputs.macos_ping_build && format('macos-ping-{0}', inputs.macos_ping_build) || 'companion-release' }}
+  # A test run never waits for another one and never holds up a release; releases stay one after the other.
+  group: ${{ inputs.macos_ping_build && format('macos-ping-{0}', inputs.macos_ping_build) || inputs.validation_only && format('validation-{0}', github.run_id) || 'companion-release' }}
   cancel-in-progress: false
 jobs:
   prepare:
@@ -67,9 +68,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, platform: windows, bundles: 'nsis,msi', target: '' }
-          - { os: macos-latest, platform: macos, bundles: 'app,dmg', target: universal-apple-darwin }
+        # A test run builds on both kinds of Mac and takes the first that is free; a release uses the one it always had.
+        include: ${{ fromJSON(inputs.validation_only && '[{"os":"windows-latest","platform":"windows","bundles":"nsis,msi","target":""},{"os":"macos-latest","platform":"macos","bundles":"app,dmg","target":"universal-apple-darwin"},{"os":"macos-15-intel","platform":"macos","bundles":"app,dmg","target":"universal-apple-darwin","suffix":"-intel"}]' || '[{"os":"windows-latest","platform":"windows","bundles":"nsis,msi","target":""},{"os":"macos-latest","platform":"macos","bundles":"app,dmg","target":"universal-apple-darwin"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -131,6 +131,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force screens | Out-Null
+          Set-TimeZone -Id 'India Standard Time' # the invented day is one in India; chats show the computer's own hour
           $app = Start-Process -FilePath apps/desktop/src-tauri/target/release/pulse-desktop.exe -ArgumentList '--pinned' -PassThru
           Start-Sleep -Seconds 15
           Get-Process pulse-desktop -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle, Responding
@@ -149,18 +150,21 @@ jobs:
           $bmp.Save("screens/windows-desktop.png", [System.Drawing.Imaging.ImageFormat]::Png)
           Stop-Process -Id $app.Id -Force
           Start-Sleep -Seconds 2
-          # Today, Inbox, Chats and an open conversation (synthetic demo data), Settings and the Pulse window, light and dark.
+          # Today, a task in every state, Inbox, Chats and an open conversation (synthetic demo data), Settings (opened from the panel and
+          # alone) and the app window, light and dark.
           function Shot([string]$name, [string[]]$launch) {
             $p = if ($launch.Count) { Start-Process -FilePath apps/desktop/src-tauri/target/release/pulse-desktop.exe -ArgumentList $launch -PassThru } else { Start-Process -FilePath apps/desktop/src-tauri/target/release/pulse-desktop.exe -PassThru }
             Start-Sleep -Seconds 12
             if ($p.HasExited) { throw "Pulse exited while showing $name" }
+            $p.Refresh(); if (-not $p.Responding) { throw "The app does not answer while showing $name" }
             $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
             $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("screens/$name.png", [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
             Stop-Process -Id $p.Id -Force; Start-Sleep -Seconds 2
           }
           foreach ($theme in 'light','dark') {
-            foreach ($tab in 'today','inbox','chats','conversation') { Shot "windows-$theme-$tab" @('--pinned','--demo',"--tab=$tab","--theme=$theme") }
+            foreach ($tab in 'today','more','task','work','back','hand-in','blocked','kept','review','inbox','chats','conversation') { Shot "windows-$theme-$tab" @('--pinned','--demo',"--tab=$tab","--theme=$theme") }
+            Shot "windows-$theme-settings-from-panel" @('--pinned','--demo','--tab=settings',"--theme=$theme")
             Shot "windows-$theme-settings" @('--settings=general',"--theme=$theme")
             Shot "windows-$theme-privacy" @('--settings=privacy',"--theme=$theme")
           }
@@ -188,6 +192,8 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           mkdir -p screens
+          # The invented day is one in India, and chats show the computer's own hour. A Mac lists this zone as "Asia/Calcutta" only.
+          sudo systemsetup -settimezone Asia/Calcutta > /dev/null 2>&1 || true; date '+pictures at %H:%M %z'
           dmg=$(find apps/desktop/src-tauri/target -path '*bundle/dmg/*.dmg' -print -quit)
           test -n "$dmg"
           mkdir -p "$RUNNER_TEMP/pulse-mount"
@@ -239,10 +245,12 @@ jobs:
           kill "$app_pid"; wait "$app_pid" 2>/dev/null || true; sleep 2
           codesign -dvvv "$app" > screens/macos-signature.txt 2>&1 || true
           codesign -d -r- "$app" >> screens/macos-signature.txt 2>&1 || true
-          # Today, Inbox, Chats and an open conversation (synthetic demo data), Settings and the Pulse window, light and dark.
+          # Today, a task in every state, Inbox, Chats and an open conversation (synthetic demo data), Settings (opened from the panel and
+          # alone) and the app window, light and dark.
           shot() { name=$1; shift; "$app/Contents/MacOS/pulse-desktop" "$@" > "screens/$name.log" 2>&1 & pid=$!; sleep 12; kill -0 "$pid"; screencapture -x "screens/$name.png"; kill "$pid"; wait "$pid" 2>/dev/null || true; sleep 2; }
           for theme in light dark; do
-            for tab in today inbox chats conversation; do shot "macos-$theme-$tab" --pinned --demo "--tab=$tab" "--theme=$theme"; done
+            for tab in today more task work back hand-in blocked kept review inbox chats conversation; do shot "macos-$theme-$tab" --pinned --demo "--tab=$tab" "--theme=$theme"; done
+            shot "macos-$theme-settings-from-panel" --pinned --demo --tab=settings "--theme=$theme"
             shot "macos-$theme-settings" --settings=general "--theme=$theme"
             shot "macos-$theme-privacy" --settings=privacy "--theme=$theme"
           done
@@ -268,11 +276,17 @@ jobs:
           run n write-legacy
           run n1 read
           run n1 read-legacy
+          # Another signature altogether, as when Apple's certificate replaces ours: the saved sign-in is still read.
+          mkdir -p "$RUNNER_TEMP/other" "$proof/other"; ditto "$RUNNER_TEMP/n1/Pulse.app" "$RUNNER_TEMP/other/Pulse.app"
+          codesign --force --options runtime --sign - "$RUNNER_TEMP/other/Pulse.app"
+          codesign -d -r- "$RUNNER_TEMP/other/Pulse.app" > "$proof/other/signature.txt" 2>&1
+          if grep -qi 'de66190258537c00e1fe958a2f2380074d9fc58a' "$proof/other/signature.txt"; then echo "The third copy must carry another signature"; exit 1; fi
+          run other read
           run n clear
-          node -e 'const r=(n,f)=>JSON.parse(require("fs").readFileSync(`${process.argv[1]}/${n}/keychain-${f}.json`)).result.read;const a=r("n1","read"),b=r("n1","read-legacy");console.log(JSON.stringify({updatedBuild:a,appPartitionItem:b}));if(a!=="found")throw Error("N+1 could not read the sign-in silently: "+a);if(!["found","unreadable","missing"].includes(b))throw Error("unexpected legacy result "+b);' "$proof"
+          node -e 'const r=(n,f)=>JSON.parse(require("fs").readFileSync(`${process.argv[1]}/${n}/keychain-${f}.json`)).result.read;const a=r("n1","read"),b=r("n1","read-legacy");const c=r("other","read");console.log(JSON.stringify({updatedBuild:a,appPartitionItem:b,otherSignature:c}));if(a!=="found")throw Error("N+1 could not read the sign-in silently: "+a);if(c!=="found")throw Error("A copy with another signature could not read the sign-in silently: "+c);if(!["found","unreadable","missing"].includes(b))throw Error("unexpected legacy result "+b);' "$proof"
       - uses: actions/upload-artifact@v7
         with:
-          name: companion-desktop-${{ matrix.platform }}-${{ github.sha }}
+          name: companion-desktop-${{ matrix.platform }}${{ matrix.suffix }}-${{ github.sha }}
           path: |
             apps/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
             apps/desktop/src-tauri/target/**/release/bundle/msi/*.msi
@@ -281,10 +295,18 @@ jobs:
             apps/desktop/src-tauri/target/**/release/bundle/**/*.app.tar.gz
           if-no-files-found: error
           retention-days: 30
+      # The released copies ("Pulse" up to 1.0.2, "Vitals OS" since 1.2.0) with this installer on top of them.
+      - name: Install over the released versions (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $setup = Get-ChildItem apps/desktop/src-tauri/target -Recurse -Filter '*-setup.exe' | Select-Object -First 1
+          ./apps/desktop/scripts/verify-install-over.ps1 -Installer $setup.FullName -Receipt screens/install-over.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: companion-screens-${{ matrix.platform }}-${{ github.sha }}
+          name: companion-screens-${{ matrix.platform }}${{ matrix.suffix }}-${{ github.sha }}
           path: screens/
           if-no-files-found: ignore
           retention-days: 30

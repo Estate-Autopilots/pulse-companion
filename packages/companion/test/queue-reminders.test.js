@@ -138,7 +138,7 @@ test('POLISH-2: "Shift is over" waits four hours after a check-in made after the
   assert.equal(reminderPlan(onTime, {}, IST('17:00')).find((r) => r.kind === 'check-out')?.at, Date.parse(onTime.shiftEndsAt), 'a usual day: at the shift end');
 });
 
-test('ATT: no local "Shift is over" when Pulse checks out by itself; the check-in and break reminders stay', () => {
+test('ATT: no local "Shift is over" when Vitals OS checks out by itself; the check-in and break reminders stay', () => {
   const IST2 = (hhmm) => Date.parse(`2026-10-08T${hhmm}:00+05:30`);
   const inDay = applyLocal(demoPayload('out', IST2('09:50')), 'check-in', IST2('09:55'));
   const auto = { ...inDay, presence: { ...(inDay.presence ?? {}), autoCheckOut: true } };

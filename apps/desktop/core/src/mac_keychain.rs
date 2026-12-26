@@ -1,10 +1,10 @@
-//! Pulse's saved secrets on macOS, kept in the login Keychain through Apple's own `/usr/bin/security` tool.
+//! Vitals OS's saved secrets on macOS, kept in the login Keychain through Apple's own `/usr/bin/security` tool.
 //!
 //! Why not the app's own Keychain item: since macOS 10.12 a Keychain item is also partitioned by the creating app's
-//! Team ID, or — for apps without an Apple Developer Team ID, like Pulse's self-signed builds — by its exact code hash.
+//! Team ID, or — for apps without an Apple Developer Team ID, like Vitals OS's self-signed builds — by its exact code hash.
 //! Every update has a new code hash, so the updated app could only read its own item after a Keychain password prompt
 //! (proved on the hosted macOS runner: same signing identity, same designated requirement, read refused).
-//! Items written by Apple's `security` tool belong to that tool, so any Pulse build reads them without a prompt.
+//! Items written by Apple's `security` tool belong to that tool, so any Vitals OS build reads them without a prompt.
 //! They stay encrypted in the login Keychain. Secrets never appear on a command line: they are passed on stdin.
 use crate::startup::Lookup;
 use std::{io::Write, process::{Command, Stdio}};
@@ -46,7 +46,7 @@ pub fn write(service: &str, account: &str, secret: &str) -> Result<(), String> {
     child.stdin.take().ok_or("Keychain unavailable")?.write_all(add_command(service, account, secret).as_bytes()).map_err(|_| "Keychain unavailable".to_string())?;
     let status = child.wait().map_err(|_| "Keychain unavailable".to_string())?;
     // Interactive mode reports a failed command on stderr but exits 0; read back to be sure.
-    match (status.success(), read(service, account)) { (true, Lookup::Found(s)) if s == secret => Ok(()), _ => Err("The Keychain refused to keep the Pulse sign-in".into()) }
+    match (status.success(), read(service, account)) { (true, Lookup::Found(s)) if s == secret => Ok(()), _ => Err("The Keychain refused to keep the Vitals OS sign-in".into()) }
 }
 pub fn delete(service: &str, account: &str) {
     let _ = Command::new(TOOL).args(["delete-generic-password", "-s", service, "-a", account]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();

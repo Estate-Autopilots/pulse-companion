@@ -10,7 +10,7 @@ pub struct Pending { update: Update, bytes: Option<Vec<u8>>, device: Option<Stri
 pub struct Updates(pub tauri::async_runtime::Mutex<Option<Pending>>);
 #[derive(Default)]
 pub struct Gate(pub Mutex<(u32, bool)>);
-fn err(_: impl std::fmt::Display) -> String { "Pulse could not prepare this update. Please try again.".into() }
+fn err(_: impl std::fmt::Display) -> String { "Vitals OS could not prepare this update. Please try again.".into() }
 fn endpoint(channel: &str) -> Result<url::Url, String> {
     if !matches!(channel, "test" | "stable") { return Err("Unknown update channel".into()); }
     format!("https://github.com/Estate-Autopilots/pulse-companion/releases/download/companion-{channel}/latest-desktop.json").parse().map_err(err)
@@ -34,8 +34,8 @@ pub async fn update_check(app: AppHandle, channel: String) -> Result<Value, Stri
     *slot = None;
     let updater = app.updater_builder().endpoints(vec![endpoint(&channel)?, format!("https://pulse.estateautopilots.com/api/app-updates/{channel}/latest.json").parse().map_err(err)?]).map_err(err)?.timeout(Duration::from_secs(30)).restart_after_install(false).build().map_err(err)?;
     let Some(mut update) = updater.check().await.map_err(err)? else { return Ok(Value::Null) };
-    if !valid_manifest(&update, &channel) { return Err("Pulse rejected an invalid update manifest".into()); }
-    if blocked(&app, &update.version) { return Err("That update did not start correctly. Waiting for a newer Pulse.".into()); }
+    if !valid_manifest(&update, &channel) { return Err("Vitals OS rejected an invalid update manifest".into()); }
+    if blocked(&app, &update.version) { return Err("That update did not start correctly. Waiting for a newer version.".into()); }
     update.timeout = Some(Duration::from_secs(300));
     let info = json!({"version":update.version,"notes":update.body,"channel":channel});
     *slot = Some(Pending { update, bytes: None, device: device(&app) });
@@ -55,15 +55,15 @@ pub async fn update_prepare(app: AppHandle) -> Result<(), String> {
 fn backup(app: &AppHandle, target: &str) -> Result<(Journal, PathBuf), String> {
     let exe = std::env::current_exe().map_err(err)?;
     #[cfg(target_os = "macos")]
-    let install = exe.parent().and_then(Path::parent).and_then(Path::parent).ok_or("Pulse app bundle missing")?.to_path_buf();
+    let install = exe.parent().and_then(Path::parent).and_then(Path::parent).ok_or("Vitals OS app bundle missing")?.to_path_buf();
     #[cfg(not(target_os = "macos"))]
-    let install = exe.parent().ok_or("Pulse install folder missing")?.to_path_buf();
+    let install = exe.parent().ok_or("Vitals OS install folder missing")?.to_path_buf();
     let marker = install.join(format!(".pulse-update-write-check-{}", uuid_suffix()));
-    std::fs::OpenOptions::new().write(true).create_new(true).open(&marker).map_err(|_| if cfg!(target_os = "macos") { "Move Pulse from the disk image to a writable Applications folder before updating.".to_string() } else { "Pulse needs a writable installation folder for safe updates. Use the per-user Windows installer.".to_string() })?;
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&marker).map_err(|_| if cfg!(target_os = "macos") { "Move Vitals OS from the disk image to a writable Applications folder before updating.".to_string() } else { "Vitals OS needs a writable installation folder for safe updates. Use the per-user Windows installer.".to_string() })?;
     let _ = std::fs::remove_file(marker); // only our empty permission probe, never an app-data file
     let relative_exe = exe.strip_prefix(&install).map_err(err)?.to_path_buf();
     let base = app.path().app_local_data_dir().map_err(err)?.join("previous-builds").join(format!("{}-{}", env!("CARGO_PKG_VERSION"), uuid_suffix()));
-    let backup = base.join(install.file_name().ok_or("Pulse install folder missing")?);
+    let backup = base.join(install.file_name().ok_or("Vitals OS install folder missing")?);
     copy_tree(&install, &backup).map_err(err)?;
     let path = journal_path(app)?;
     let j = Journal { previous:env!("CARGO_PKG_VERSION").into(), target:target.into(), install, backup, relative_exe, stage:"installing".into(), attempts:0 };
