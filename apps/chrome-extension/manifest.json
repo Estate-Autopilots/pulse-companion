@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vitals OS",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Check in, take a break and check out in one click. New messages and your day, without opening a tab.",
   "permissions": [
     "storage",

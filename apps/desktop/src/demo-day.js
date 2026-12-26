@@ -3,7 +3,7 @@
 const minute = 60_000, dayMs = 1440 * minute, ist = 330 * minute;
 const ASHA = { id: 'd0000000-0000-4000-8000-000000000001', name: 'Asha Example' }, MIRA = { id: 'd0000000-0000-4000-8000-000000000002', name: 'Mira Kapoor' }, ARJUN = { id: 'd0000000-0000-4000-8000-000000000003', name: 'Arjun Mehta' };
 const id = (n) => `a0000000-0000-4000-8000-00000000000${n}`, version = (n) => `e0000000-0000-4000-8000-0000000000${n}`;
-const GULMOHAR = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Gulmohar Terraces' }, MORPANKH = { id: 'b0000000-0000-4000-8000-000000000002', name: 'Morpankh Films' }, KAVERI = { id: 'b0000000-0000-4000-8000-000000000003', name: 'Kaveri Courtyard' };
+const GULMOHAR = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Harbour Terraces' }, MORPANKH = { id: 'b0000000-0000-4000-8000-000000000002', name: 'Morpankh Films' }, KAVERI = { id: 'b0000000-0000-4000-8000-000000000003', name: 'Kaveri Courtyard' };
 /** The tasks the pictures open by name. */
 export const DEMO_TASKS = { back: id(1), late: id(2), doing: id(3), blocked: id(4), plain: id(5) };
 

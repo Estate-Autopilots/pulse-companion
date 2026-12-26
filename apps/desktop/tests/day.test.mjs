@@ -49,6 +49,9 @@ test('an editor works from the panel: next task, its links, a version without in
         if (cmd === 'companion_request') {
           if (window.__cut) throw offline;
           if (args.path === 'companion') return (await import('/companion/demo.js')).demoPayload('in', clock());
+          // An AI employee that the company has switched off: the conversation stays, the server refuses a new message in words.
+          if (args.path === 'chats/77777777-7777-4777-8777-777777777777/messages' && args.body) { window.__sent = [...window.__sent ?? [], args.body]; throw no({ status: 409, message: 'Reel Helper is switched off. Ask Vitals instead.' }); }
+          if (args.path === 'chats') return { channels: [{ id: '77777777-7777-4777-8777-777777777777', name: 'Reel Helper', unread: 0, lastAt: null }], people: [], viewer: 'invented' };
           return { channels: [], rows: [], people: [], messages: [], members: [] };
         }
         return null;
@@ -97,6 +100,13 @@ test('an editor works from the panel: next task, its links, a version without in
     // The try without a connection never arrived; every try carries the same key, so the server can never count two versions.
     assert.equal(await page.evaluate(() => window.__took.filter((path) => path.endsWith('/versions')).length), 1, 'handed in once');
     assert.equal(await page.evaluate(() => new Set(window.__web.filter(([path, body]) => body && path.endsWith('/versions')).map(([, body]) => body.requestId)).size), 1, 'one key for every try');
+
+    // Someone who can no longer answer: the server's sentence stands under the field, and what was written stays in it.
+    await page.locator('#pc-tab-chats').click(); await page.getByRole('button', { name: 'Reel Helper', exact: true }).click();
+    await page.getByLabel('Quick reply').fill('Can you cut the third reel?'); await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('Reel Helper is switched off. Ask Vitals instead.').waitFor();
+    assert.equal(await page.getByLabel('Quick reply').inputValue(), 'Can you cut the third reel?');
+    assert.deepEqual(await page.evaluate(() => window.__sent.map((body) => body.body)), ['Can you cut the third reel?'], 'not sent again by itself');
 
     const calls = await page.evaluate(() => window.__web);
     assert.deepEqual(calls.filter(([path, body]) => !door(path, body !== null)), [], 'nothing is asked that the shell would refuse');

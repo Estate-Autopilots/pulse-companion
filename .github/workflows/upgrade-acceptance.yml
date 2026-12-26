@@ -1,5 +1,9 @@
 name: Verify installed Companion upgrade
 on:
+  workflow_call:
+    inputs:
+      from_tag: { type: string, required: true }
+      to_tag: { type: string, required: true }
   workflow_dispatch:
     inputs:
       from_tag: { description: 'Exact baseline immutable release tag', type: string, required: true }

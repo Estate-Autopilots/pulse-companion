@@ -192,7 +192,8 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           mkdir -p screens
-          sudo systemsetup -settimezone Asia/Kolkata > /dev/null 2>&1 || true # the invented day is one in India; chats show the computer's own hour
+          # The invented day is one in India, and chats show the computer's own hour. A Mac lists this zone as "Asia/Calcutta" only.
+          sudo systemsetup -settimezone Asia/Calcutta > /dev/null 2>&1 || true; date '+pictures at %H:%M %z'
           dmg=$(find apps/desktop/src-tauri/target -path '*bundle/dmg/*.dmg' -print -quit)
           test -n "$dmg"
           mkdir -p "$RUNNER_TEMP/pulse-mount"
@@ -275,8 +276,14 @@ jobs:
           run n write-legacy
           run n1 read
           run n1 read-legacy
+          # Another signature altogether, as when Apple's certificate replaces ours: the saved sign-in is still read.
+          mkdir -p "$RUNNER_TEMP/other" "$proof/other"; ditto "$RUNNER_TEMP/n1/Pulse.app" "$RUNNER_TEMP/other/Pulse.app"
+          codesign --force --options runtime --sign - "$RUNNER_TEMP/other/Pulse.app"
+          codesign -d -r- "$RUNNER_TEMP/other/Pulse.app" > "$proof/other/signature.txt" 2>&1
+          if grep -qi 'de66190258537c00e1fe958a2f2380074d9fc58a' "$proof/other/signature.txt"; then echo "The third copy must carry another signature"; exit 1; fi
+          run other read
           run n clear
-          node -e 'const r=(n,f)=>JSON.parse(require("fs").readFileSync(`${process.argv[1]}/${n}/keychain-${f}.json`)).result.read;const a=r("n1","read"),b=r("n1","read-legacy");console.log(JSON.stringify({updatedBuild:a,appPartitionItem:b}));if(a!=="found")throw Error("N+1 could not read the sign-in silently: "+a);if(!["found","unreadable","missing"].includes(b))throw Error("unexpected legacy result "+b);' "$proof"
+          node -e 'const r=(n,f)=>JSON.parse(require("fs").readFileSync(`${process.argv[1]}/${n}/keychain-${f}.json`)).result.read;const a=r("n1","read"),b=r("n1","read-legacy");const c=r("other","read");console.log(JSON.stringify({updatedBuild:a,appPartitionItem:b,otherSignature:c}));if(a!=="found")throw Error("N+1 could not read the sign-in silently: "+a);if(c!=="found")throw Error("A copy with another signature could not read the sign-in silently: "+c);if(!["found","unreadable","missing"].includes(b))throw Error("unexpected legacy result "+b);' "$proof"
       - uses: actions/upload-artifact@v7
         with:
           name: companion-desktop-${{ matrix.platform }}${{ matrix.suffix }}-${{ github.sha }}

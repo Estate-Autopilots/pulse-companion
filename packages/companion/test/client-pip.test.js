@@ -117,7 +117,7 @@ test('Pip: every mood renders small, labelled, static markup', () => {
   for (const mood of PIP_MOODS) {
     const svg = pipSvg({ mood, uid: 't' });
     assert.match(svg, new RegExp(`data-mood="${mood}"`));
-    assert.match(svg, /role="img" aria-label="Pip, the Pulse bot/);
+    assert.match(svg, /role="img" aria-label="Pip, the Vitals OS helper/);
     assert.ok(svg.length < 3000, `${mood} is ${svg.length} bytes`);
     assert.doesNotMatch(svg, /<script|on\w+=/);
   }

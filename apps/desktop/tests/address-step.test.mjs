@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,7 @@ function bridge(o) {
   window.__calls = []; window.__handlers = {};
   let base = o.signedIn ? 'https://old.example.org/api/native/v0' : o.awaiting ? 'https://pulse.example.com/api/native/v0' : null, paired = !!o.signedIn, named = false, waiting = !!o.awaiting;
   const polls = [...(o.polls ?? ['pending'])];
+  let activity = !!o.activity;
   const session = () => ({ signedIn: paired, base, site: base && new URL(base).origin, personName: paired ? 'Synthetic Teammate' : undefined, deviceId: paired ? 'd' : undefined,
     company: named ? o.company ?? null : null, awaitingAdmin: !paired && waiting ? { code: 'KQ7M-4TXA', interval: 2, until: Date.now() + 864e5 } : null });
   window.__TAURI__ = {
@@ -49,7 +50,8 @@ function bridge(o) {
       if (cmd === 'companion_request' && args.path === 'companion') return (await import('/companion/demo.js')).demoPayload('out', Date.now());
       if (cmd === 'companion_ping_state') return { pingIssue: null };
       if (cmd === 'presence_status') return { consent: false, autoConsent: false, wifi: { ssid: null, connected: false }, server: null };
-      if (cmd === 'tracker_status') return { purposes: [], paused: true, seen: [] };
+      if (cmd === 'tracker_status') return { purposes: activity ? ['activity_context'] : [], paused: !activity, seen: [] };
+      if (cmd === 'activity_set') { activity = args.enabled; return {}; }
       if (cmd === 'companion_request' && args.path === 'companion/notification-settings') return { settings: { dnd: false, quiet: true, start: '20:00', end: '08:00', timezone: 'Asia/Kolkata', types: {} } };
       if (cmd === 'companion_request') return {};
       return null;
@@ -248,4 +250,32 @@ test('everything in Settings can be scrolled to, and its foot stands in the wind
     }
   }
   await ctx.close();
+}));
+
+test('work activity is off and offered to nobody; where it was on from earlier, the row says what is counted and ends it', () => withBrowser(async (browser, url) => {
+  const open = async (o) => {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 600 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(bridge, { signedIn: true, company: 'Northwind Studio', ...o });
+    const page = await ctx.newPage(); await page.goto(`${url}settings.html#privacy`);
+    await page.getByRole('heading', { name: 'What Vitals OS never does' }).waitFor();
+    return { ctx, page };
+  };
+  let { ctx, page } = await open({});
+  assert.equal(await page.getByText(/work activity/i).count(), 0, 'nothing on the page offers it');
+  await ctx.close();
+
+  ({ ctx, page } = await open({ activity: true }));
+  const activity = page.getByRole('switch', { name: 'Work activity' });
+  assert.equal(await activity.getAttribute('aria-checked'), 'true');
+  await page.getByText('Adds up which allowed work app was in front and how long you were idle, as totals. Turn it off here at any time.').waitFor();
+  await activity.click();
+  await page.getByText('Work activity is off. Nothing more is collected.').waitFor();
+  await activity.waitFor({ state: 'detached' });
+  assert.deepEqual(await calls(page, 'activity_set'), [{ enabled: false }]);
+  await ctx.close();
+
+  // No page of the app can turn it on: every place that names the command only turns it off.
+  const src = resolve(desktop, 'src'), asks = [];
+  for (const file of (await readdir(src)).filter((name) => /\.(js|html)$/.test(name))) asks.push(...((await readFile(resolve(src, file), 'utf8')).match(/activity_set.{0,30}/g) ?? []));
+  assert.ok(asks.length && asks.every((it) => it.includes('enabled: false')), asks.join(' | '));
 }));

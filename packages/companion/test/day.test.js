@@ -24,7 +24,7 @@ function bench({ at = IST('12:20'), store = new Map(), server = null } = {}) {
     meetings: [['Morning call', '11:00', '11:30'], ['Review with Mira', '15:00', '15:30']],
   };
   const world = it.server, open = (id) => ['open', 'in_progress', 'blocked'].includes(world.tasks[id].status) && !world.gone.has(id);
-  const project = { id: uuid('b', 1), name: 'Gulmohar Terraces' }, page = (id) => ({ screen: 'task', id, href: `/tasks?task=${id}` });
+  const project = { id: uuid('b', 1), name: 'Harbour Terraces' }, page = (id) => ({ screen: 'task', id, href: `/tasks?task=${id}` });
   const day = () => {
     const items = Object.entries(world.tasks).filter(([id]) => open(id)).map(([id, task]) => ({ id: 'task:' + id, kind: task.type === null ? 'task' : 'edit', title: task.title, project, state: !task.due ? 'doing' : task.due < it.at ? 'late' : 'today', status: task.status, priority: 'normal',
       day: task.due ? iso(task.due).slice(0, 10) : null, at: task.due ? iso(task.due) : null, endsAt: null, open: page(id) }));

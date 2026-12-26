@@ -8,20 +8,20 @@
 export const PIP_MOODS = ['idle', 'listening', 'thinking', 'speaking', 'new-message', 'happy', 'concerned', 'sleeping', 'waking', 'in', 'break', 'done', 'celebrate', 'sleepy'];
 
 export const PIP_LABELS = {
-  idle: 'Pip, the Pulse bot, waiting for you',
-  listening: 'Pip, the Pulse bot, listening',
-  thinking: 'Pip, the Pulse bot, thinking',
-  speaking: 'Pip, the Pulse bot, telling you what changed',
-  'new-message': 'Pip, the Pulse bot, with something new for you',
-  happy: 'Pip, the Pulse bot, happy it is done',
-  concerned: 'Pip, the Pulse bot, concerned: something needs a look',
-  sleeping: 'Pip, the Pulse bot, asleep for the night',
-  waking: 'Pip, the Pulse bot, waking up for the workday',
-  in: 'Pip, the Pulse bot, happily working alongside you',
-  break: 'Pip, the Pulse bot, enjoying a cup of tea on your break',
-  done: 'Pip, the Pulse bot, waving goodbye for the day',
-  celebrate: 'Pip, the Pulse bot, celebrating with confetti',
-  sleepy: 'Pip, the Pulse bot, sleeping',
+  idle: 'Pip, the Vitals OS helper, waiting for you',
+  listening: 'Pip, the Vitals OS helper, listening',
+  thinking: 'Pip, the Vitals OS helper, thinking',
+  speaking: 'Pip, the Vitals OS helper, telling you what changed',
+  'new-message': 'Pip, the Vitals OS helper, with something new for you',
+  happy: 'Pip, the Vitals OS helper, happy it is done',
+  concerned: 'Pip, the Vitals OS helper, concerned: something needs a look',
+  sleeping: 'Pip, the Vitals OS helper, asleep for the night',
+  waking: 'Pip, the Vitals OS helper, waking up for the workday',
+  in: 'Pip, the Vitals OS helper, happily working alongside you',
+  break: 'Pip, the Vitals OS helper, enjoying a cup of tea on your break',
+  done: 'Pip, the Vitals OS helper, waving goodbye for the day',
+  celebrate: 'Pip, the Vitals OS helper, celebrating with confetti',
+  sleepy: 'Pip, the Vitals OS helper, sleeping',
 };
 
 /** The live dot's colour per mood: the "pulse" in Pulse. */
